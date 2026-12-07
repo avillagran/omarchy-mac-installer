@@ -39,7 +39,12 @@ struct InstallerWindowPlacer: NSViewRepresentable {
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       stopObserving()
-      guard let window, !window.isVisible else { return }
+      guard let window else { return }
+      window.titleVisibility = .hidden
+      window.titlebarAppearsTransparent = true
+      window.styleMask.insert(.fullSizeContentView)
+      window.isMovableByWindowBackground = true
+      guard !window.isVisible else { return }
       // The first update comes after SwiftUI centres the window, before it is
       // ordered on screen, so the move never shows.
       observer = NotificationCenter.default.addObserver(

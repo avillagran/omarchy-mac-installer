@@ -6,7 +6,43 @@ Status: every published installer release is a GitHub pre-release; the current n
 
 Installing Omarchy changes the partition layout of your Mac's internal disk and its boot policy. Read [Before you install](#before-you-install) first.
 
+## UI Redesign Preview & Simulation
+
+This fork introduces a modernized Omarchy-styled SwiftUI presentation (purely inside `Sources/OmarchyAppleInstallerApp/`, leaving `OmarchyAppleInstallerTrustCore`, `OmarchyAppleInstallerHelper`, `Engine/`, and `Packaging/` untouched):
+
+- **Sidebar rail** (`INSTALL PLAN`) tracking the 5 steps (`Check`, `Disk Split`, `Authorize`, `Installing`, `Recovery`) with rounded-square badges, active accent rail, and pinned hardware summary.
+- **Live Omarchy theme dots** in the window header (`Tokyo Night`, `Catppuccin`, `Matte Black`, `Osaka Jade`, `Gruvbox`, and `Rosé Pine Light`).
+- **Auto-cycling TTFX wordmark** (`Canvas` + `TimelineView`) over the official `81×19` pixel grid with `omarchy.org`'s 19-row vertical luminance gradient (`decrypt`, `beams`, `laseretch`, `waves`, `matrix`, `sweep`; respects Reduce Motion).
+- **Real-time multi-language selector** (`EN`, `ES`, `DE`, `FR`, `PT`, `DA`, `JA`, `KO`, `ZH`, `RU`, and `AR` with live RTL layout).
+- **Persistent 36-block background download bar** docked at the bottom of the window with an interactive `Auto-download` toggle so users can configure disk partitioning while the signed OS payload downloads and verifies.
+
+| Check · Tokyo Night (default) | Disk Split · Interactive Bar |
+| --- | --- |
+| ![Check screen in Tokyo Night](docs/screenshots/01-check-tokyo-night.png) | ![Disk Split screen with interactive partition bar](docs/screenshots/02-disk-split.png) |
+| **Catppuccin** | **Rosé Pine Light** |
+| ![Catppuccin dark theme](docs/screenshots/03-theme-catppuccin.png) | ![Rosé Pine Light theme](docs/screenshots/04-theme-rose-pine-light.png) |
+
+### Run in Simulation Mode (Safe, In-Memory, No Disk Changes)
+
+The debug simulator runs the full UI with synthetic data in memory — it never touches disks, installs privileged helpers, fetches live releases, asks for real credentials, or shuts down your Mac:
+
+```bash
+git clone https://github.com/avillagran/omarchy-mac-installer.git
+cd omarchy-mac-installer
+swift run OmarchyAppleInstallerApp --simulate
+```
+
+To jump straight to the Disk Split screen or pick any scenario from the **Simulation** menu bar item:
+
+```bash
+swift run OmarchyAppleInstallerApp --simulate --simulate-continue
+```
+
+See [Development/Simulation.md](Development/Simulation.md) for the full 34-scenario simulation matrix.
+
 ## Contents
+
+- [UI Redesign Preview & Simulation](#ui-redesign-preview--simulation)
 
 - [Supported Macs](#supported-macs)
 - [Before you install](#before-you-install)

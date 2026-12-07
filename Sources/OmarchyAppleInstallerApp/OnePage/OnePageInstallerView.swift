@@ -67,6 +67,7 @@ struct OnePageInstallerView: View {
       )
     }
     .frame(minWidth: 780, idealWidth: 880, minHeight: 650, idealHeight: 700)
+    .ignoresSafeArea(.container, edges: .top)
     .foregroundStyle(palette.text)
     .background(palette.window)
     .preferredColorScheme(palette.colorScheme)
@@ -129,10 +130,10 @@ struct OnePageInstallerView: View {
     HStack(spacing: 10) {
       // Reserve leading room for macOS native traffic lights on hiddenTitleBar.
       Color.clear
-        .frame(width: 68, height: 1)
+        .frame(width: 72, height: 1)
 
       Text(strings.windowTitle)
-        .font(.system(size: 12, weight: .semibold))
+        .font(.system(size: 12.5, weight: .semibold))
         .foregroundStyle(palette.secondaryText)
         .lineLimit(1)
 
