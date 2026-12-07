@@ -70,37 +70,37 @@ struct AutoDownloadDock: View {
               .background(RoundedRectangle(cornerRadius: 5).fill(palette.accent))
           }
 
-          Button {
-            toggleAutoDownload()
-          } label: {
-            HStack(spacing: 6) {
-              ZStack(alignment: autoDownloadEnabled ? .trailing : .leading) {
-                Capsule()
-                  .fill(autoDownloadEnabled ? palette.accent : palette.borderStrong)
-                  .frame(width: 28, height: 16)
-                Circle()
-                  .fill(autoDownloadEnabled ? palette.accentText : Color.white)
-                  .frame(width: 12, height: 12)
-                  .padding(2)
-              }
-              .animation(.easeInOut(duration: 0.15), value: autoDownloadEnabled)
-
-              Text(strings.autoDownloadLabel)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.text)
-                .lineLimit(1)
-            }
-            .padding(.leading, 6)
-            .padding(.trailing, 8)
-            .padding(.vertical, 3.5)
-            .background(RoundedRectangle(cornerRadius: 6).fill(palette.card))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1))
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel(strings.autoDownloadLabel)
-          .accessibilityValue(autoDownloadEnabled ? "On" : "Off")
-
           if isSimulation {
+            Button {
+              toggleAutoDownload()
+            } label: {
+              HStack(spacing: 6) {
+                ZStack(alignment: autoDownloadEnabled ? .trailing : .leading) {
+                  Capsule()
+                    .fill(autoDownloadEnabled ? palette.accent : palette.borderStrong)
+                    .frame(width: 28, height: 16)
+                  Circle()
+                    .fill(autoDownloadEnabled ? palette.accentText : Color.white)
+                    .frame(width: 12, height: 12)
+                    .padding(2)
+                }
+                .animation(.easeInOut(duration: 0.15), value: autoDownloadEnabled)
+
+                Text(strings.autoDownloadLabel)
+                  .font(.system(size: 11, weight: .medium))
+                  .foregroundStyle(palette.text)
+                  .lineLimit(1)
+              }
+              .padding(.leading, 6)
+              .padding(.trailing, 8)
+              .padding(.vertical, 3.5)
+              .background(RoundedRectangle(cornerRadius: 6).fill(palette.card))
+              .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(strings.autoDownloadLabel)
+            .accessibilityValue(autoDownloadEnabled ? "On" : "Off")
+
             Button {
               replaySimulation()
             } label: {
@@ -114,6 +114,14 @@ struct AutoDownloadDock: View {
             }
             .buttonStyle(.plain)
             .help("Replay background download")
+          } else {
+            Text(strings.autoDownloadLabel)
+              .font(OmarchyTheme.mono(10, .medium))
+              .foregroundStyle(palette.secondaryText)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3.5)
+              .background(RoundedRectangle(cornerRadius: 6).fill(palette.card))
+              .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1))
           }
         }
       }
@@ -199,7 +207,6 @@ struct AutoDownloadDock: View {
 
   private var isPaused: Bool {
     if isSimulation { return simulatedPhase == .paused || !hostSupported }
-    if !autoDownloadEnabled { return true }
     if case .paused = prefetchState { return true }
     return false
   }
@@ -215,7 +222,7 @@ struct AutoDownloadDock: View {
       return hostSupported && (simulatedPhase == .downloading || simulatedPhase == .verifying)
     }
     switch prefetchState {
-    case .downloading, .verifying: return autoDownloadEnabled
+    case .downloading, .verifying: return true
     default: return false
     }
   }

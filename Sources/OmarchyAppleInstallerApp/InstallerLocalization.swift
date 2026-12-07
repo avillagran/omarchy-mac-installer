@@ -43,21 +43,81 @@ enum InstallerLanguage: String, CaseIterable, Identifiable, Sendable {
   var layoutDirection: LayoutDirection {
     isRTL ? .rightToLeft : .leftToRight
   }
+
+  /// Resolves the best matching supported language from macOS preferred
+  /// languages (`Locale.preferredLanguages`), falling back to English.
+  static func detectSystemLanguage(
+    preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> InstallerLanguage {
+    for identifier in preferredLanguages {
+      let locale = Locale(identifier: identifier)
+      let primaryCode =
+        locale.language.languageCode?.identifier.lowercased()
+        ?? identifier.lowercased()
+        .split(whereSeparator: { $0 == "-" || $0 == "_" })
+        .first
+        .map(String.init)
+        ?? identifier.lowercased()
+      if let match = InstallerLanguage(rawValue: primaryCode) {
+        return match
+      }
+    }
+    return .en
+  }
 }
 
 @MainActor @Observable
 final class InstallerLocalizationStore {
   private static let defaultsKey = "omarchy.installer.language"
 
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private var isUpdatingInternally = false
+
+  private(set) var isFollowingSystem: Bool
+
   var language: InstallerLanguage {
     didSet {
-      UserDefaults.standard.set(language.rawValue, forKey: Self.defaultsKey)
+      guard !isUpdatingInternally else { return }
+      isFollowingSystem = false
+      defaults.set(language.rawValue, forKey: Self.defaultsKey)
     }
   }
 
-  init() {
-    let saved = UserDefaults.standard.string(forKey: Self.defaultsKey)
-    self.language = saved.flatMap(InstallerLanguage.init(rawValue:)) ?? .en
+  init(
+    defaults: UserDefaults = .standard,
+    preferredLanguages: [String] = Locale.preferredLanguages
+  ) {
+    self.defaults = defaults
+    let saved = defaults.string(forKey: Self.defaultsKey)
+    if let override = saved.flatMap(InstallerLanguage.init(rawValue:)) {
+      self.isFollowingSystem = false
+      self.language = override
+    } else {
+      self.isFollowingSystem = true
+      self.language = InstallerLanguage.detectSystemLanguage(
+        preferredLanguages: preferredLanguages)
+    }
+  }
+
+  func select(_ newLanguage: InstallerLanguage) {
+    language = newLanguage
+  }
+
+  func useSystemLanguage(preferredLanguages: [String] = Locale.preferredLanguages) {
+    defaults.removeObject(forKey: Self.defaultsKey)
+    isUpdatingInternally = true
+    isFollowingSystem = true
+    language = InstallerLanguage.detectSystemLanguage(preferredLanguages: preferredLanguages)
+    isUpdatingInternally = false
+  }
+
+  func refreshFromSystemIfAutomatic(preferredLanguages: [String] = Locale.preferredLanguages) {
+    guard isFollowingSystem else { return }
+    let detected = InstallerLanguage.detectSystemLanguage(preferredLanguages: preferredLanguages)
+    guard detected != language else { return }
+    isUpdatingInternally = true
+    language = detected
+    isUpdatingInternally = false
   }
 
   var strings: InstallerStrings {
@@ -497,5 +557,12 @@ struct InstallerStrings: Sendable {
       zh: "开启自动下载以继续在后台获取镜像。",
       ru: "Включите автозагрузку, чтобы возобновить скачивание в фоне.",
       ar: "فعّل التنزيل التلقائي لاستئناف الجلب في الخلفية.")
+  }
+  var systemLanguageAutoLabel: String {
+    pick(
+      en: "Auto (macOS)", es: "Automático (macOS)", de: "Automatisch (macOS)",
+      fr: "Automatique (macOS)", pt: "Automático (macOS)", da: "Automatisk (macOS)",
+      ja: "自動 (macOS)", ko: "자동 (macOS)", zh: "自动 (macOS)",
+      ru: "Авто (macOS)", ar: "تلقائي (macOS)")
   }
 }

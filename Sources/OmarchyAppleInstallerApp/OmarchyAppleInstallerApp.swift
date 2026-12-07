@@ -194,6 +194,9 @@ struct OmarchyAppleInstallerApp: App {
                 Text("\(lang.shortCode) · \(lang.nativeName)").tag(lang)
               }
             }
+            Button("Use macOS System Language") {
+              localization.useSystemLanguage()
+            }.disabled(localization.isFollowingSystem)
             Divider()
             Picker("Removal Scenario", selection: $simulation.removalScenario) {
               ForEach(RemovalPreviewScenario.allCases, id: \.self) { item in

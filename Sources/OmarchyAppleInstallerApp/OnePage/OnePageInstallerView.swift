@@ -85,6 +85,7 @@ struct OnePageInstallerView: View {
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
         session.refreshHelperStatus()
+        localization.refreshFromSystemIfAutomatic()
       }
     }
     .onChange(of: session.phase, initial: true) { _, phase in
@@ -170,14 +171,22 @@ struct OnePageInstallerView: View {
       }
       .padding(.horizontal, 6)
 
-      // Real-time 11-language selector
+      // Real-time 11-language selector (defaults to macOS system language)
       Menu {
+        Button {
+          localization.useSystemLanguage()
+        } label: {
+          let mark = localization.isFollowingSystem ? "✓ " : ""
+          let detected = InstallerLanguage.detectSystemLanguage()
+          Text("\(mark)\(strings.systemLanguageAutoLabel) · \(detected.shortCode)")
+        }
+        Divider()
         ForEach(InstallerLanguage.allCases) { lang in
           Button {
-            localization.language = lang
+            localization.select(lang)
           } label: {
             let suffix = lang.isRTL ? " (RTL)" : ""
-            let mark = lang == localization.language ? "✓ " : ""
+            let mark = !localization.isFollowingSystem && lang == localization.language ? "✓ " : ""
             Text("\(mark)\(lang.shortCode) · \(lang.nativeName)\(suffix)")
           }
         }
