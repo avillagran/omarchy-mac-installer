@@ -16,6 +16,7 @@ struct AutoDownloadDock: View {
   let hostSupported: Bool
   var onRetry: (() -> Void)?
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var autoDownloadEnabled = true
   @State private var simulatedProgress: Double = 0.22
   @State private var simulatedPhase: SimulatedPhase = .downloading
@@ -48,7 +49,8 @@ struct AutoDownloadDock: View {
             Text(statusSubtitle)
               .font(.system(size: 10.5))
               .foregroundStyle(palette.mutedText)
-              .lineLimit(1)
+              .lineLimit(isFailed ? 2 : 1)
+              .textSelection(.enabled)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,20 +129,39 @@ struct AutoDownloadDock: View {
       }
 
       HStack(spacing: 10) {
-        OmarchyBlockProgressTrack(
-          fraction: resolvedFraction,
-          blockCount: blockCount,
-          palette: palette,
-          isVerifying: isVerifying,
-          isPaused: isPaused,
-          scanIndex: isVerifying ? (verifyTicks * 5) % blockCount : nil
-        )
+        if isVerifying && !reduceMotion {
+          TimelineView(.periodic(from: .now, by: 0.22)) { context in
+            let scan =
+              (Int(context.date.timeIntervalSinceReferenceDate / 0.22) * 5) % max(1, blockCount)
+            OmarchyBlockProgressTrack(
+              fraction: resolvedFraction,
+              blockCount: blockCount,
+              palette: palette,
+              isVerifying: true,
+              isPaused: isPaused,
+              scanIndex: scan
+            )
+          }
+        } else {
+          OmarchyBlockProgressTrack(
+            fraction: resolvedFraction,
+            blockCount: blockCount,
+            palette: palette,
+            isVerifying: isVerifying,
+            isPaused: isPaused,
+            scanIndex: nil
+          )
+        }
 
         Text(percentageLabel)
           .font(OmarchyTheme.mono(10.5, .semibold))
           .monospacedDigit()
           .foregroundStyle(
-            isVerifying ? palette.caution : isPaused ? palette.mutedText : palette.accent
+            isFailed
+              ? palette.danger
+              : isVerifying
+                ? palette.caution
+                : (isPaused || isStandby || isCancelled) ? palette.mutedText : palette.accent
           )
           .frame(minWidth: 34, alignment: .trailing)
       }
@@ -199,6 +220,24 @@ struct AutoDownloadDock: View {
 
   // MARK: Derived display state
 
+  private var isFailed: Bool {
+    guard !isSimulation else { return false }
+    if case .failed = prefetchState { return true }
+    return false
+  }
+
+  private var isStandby: Bool {
+    if isSimulation { return false }
+    if case .idle = prefetchState { return true }
+    return false
+  }
+
+  private var isCancelled: Bool {
+    if isSimulation { return false }
+    if case .cancelled = prefetchState { return true }
+    return false
+  }
+
   private var isVerifying: Bool {
     if isSimulation { return simulatedPhase == .verifying }
     if case .verifying = prefetchState { return true }
@@ -207,6 +246,7 @@ struct AutoDownloadDock: View {
 
   private var isPaused: Bool {
     if isSimulation { return simulatedPhase == .paused || !hostSupported }
+    if !hostSupported { return true }
     if case .paused = prefetchState { return true }
     return false
   }
@@ -221,6 +261,7 @@ struct AutoDownloadDock: View {
     if isSimulation {
       return hostSupported && (simulatedPhase == .downloading || simulatedPhase == .verifying)
     }
+    guard hostSupported else { return false }
     switch prefetchState {
     case .downloading, .verifying: return true
     default: return false
@@ -242,17 +283,16 @@ struct AutoDownloadDock: View {
   }
 
   private var statusLEDColor: Color {
-    if case .failed = prefetchState, !isSimulation { return palette.danger }
+    if isFailed { return palette.danger }
     if isVerifying { return palette.caution }
-    if isPaused { return palette.mutedText }
+    if isPaused || isStandby || isCancelled { return palette.mutedText }
     return palette.accent
   }
 
   private var statusTitle: String {
-    if case .failed = prefetchState, !isSimulation {
-      return PlainLanguage.prefetchFailed
-    }
-    if isPaused { return strings.downloadPausedTitle }
+    if isFailed { return PlainLanguage.prefetchFailed }
+    if isStandby { return strings.downloadStandbyTitle }
+    if isCancelled || isPaused { return strings.downloadPausedTitle }
     if isVerifying { return strings.verifyingSHATitle }
     if isVerified { return strings.payloadVerifiedTitle }
     return strings.downloadingBackgroundTitle
@@ -262,6 +302,8 @@ struct AutoDownloadDock: View {
     if case .failed(let reason) = prefetchState, !isSimulation {
       return reason
     }
+    if isStandby { return strings.downloadStandbySub }
+    if isCancelled { return strings.downloadCancelledSub }
     if isPaused { return strings.downloadPausedSub }
     if isVerifying { return strings.verifyingSHASub }
     if isVerified { return strings.payloadVerifiedSub }

@@ -463,8 +463,9 @@ struct OnePageInstallerView: View {
         Text(strings.installingHeadline)
           .font(OmarchyTheme.title)
           .foregroundStyle(palette.text)
-      case .awaitingRecovery:
-        Text(strings.recoveryHeadline)
+      case .awaitingRecovery(let handoff):
+        let isStandardRecovery = handoff.headline == PlainLanguage.recoveryHeadline
+        Text(isStandardRecovery ? strings.recoveryHeadline : handoff.headline)
           .font(OmarchyTheme.title)
           .foregroundStyle(palette.text)
       case .done(let completion):
@@ -543,6 +544,9 @@ struct OnePageInstallerView: View {
         OmarchyInfoNote(glyph: "!", text: notice, caution: true, palette: palette)
       }
       acknowledgement(acknowledged, resizesMacOS: plan.fixedMacOSBytes == nil)
+      if acknowledged, let hold = session.planInstallHold {
+        OmarchyInfoNote(glyph: "i", text: hold, palette: palette)
+      }
 
     case .awaitingInstall(let plan, let helper, _):
       DiskSplitPanel(
@@ -651,8 +655,12 @@ struct OnePageInstallerView: View {
       Spacer(minLength: 8)
 
       HStack(spacing: 6) {
-        OmarchyKeycap(label: "ESC", palette: palette)
-        OmarchyKeycap(label: "⏎", palette: palette)
+        if hasCancelShortcut {
+          OmarchyKeycap(label: "ESC", palette: palette)
+        }
+        if hasDefaultShortcut {
+          OmarchyKeycap(label: "⏎", palette: palette)
+        }
       }
       .opacity(0.8)
 
@@ -665,6 +673,29 @@ struct OnePageInstallerView: View {
       Rectangle()
         .fill(palette.border)
         .frame(height: 1)
+    }
+  }
+
+  private var hasCancelShortcut: Bool {
+    if case .existingInstallRefused = session.phase,
+      pendingRecoveryHandoff != nil && session.recoveryAccountDeferred
+    {
+      return true
+    }
+    return false
+  }
+
+  private var hasDefaultShortcut: Bool {
+    switch session.phase {
+    case .welcome, .planReview, .awaitingInstall:
+      return true
+    case .existingInstallRefused:
+      return pendingRecoveryHandoff == nil
+    case .failed(let failure):
+      return failure.retryRecoveryAvailable || failure.replanAvailable
+        || (failure.actionURL != nil && failure.actionTitle != nil)
+    default:
+      return false
     }
   }
 
@@ -785,7 +816,7 @@ struct OnePageInstallerView: View {
         Text(title)
           .font(OmarchyTheme.heading)
           .foregroundStyle(palette.secondaryText)
-        ProgressTrack(fraction: nil, height: 10)
+        OmarchyBlockProgressTrack(fraction: nil, blockCount: 36, palette: palette)
       }
       .padding(.vertical, 4)
     }
@@ -1096,7 +1127,7 @@ private struct PreparingBlockPanel: View {
     if update.stage == .downloading, let package, package.totalBytes > 0 {
       return Double(package.bytesCompleted) / Double(package.totalBytes)
     }
-    guard lastTotal > 0 else { return 0.35 }
+    guard lastTotal > 0 else { return nil }
     return Double(lastCompleted) / Double(lastTotal)
   }
 

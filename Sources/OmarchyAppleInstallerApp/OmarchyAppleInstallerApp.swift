@@ -153,6 +153,7 @@ struct OmarchyAppleInstallerApp: App {
             }
           }, onClose: { showsRemoval = false }, onRequiresReview: { removalNeedsReview = true },
           simulationScenario: previewRemovalScenario)
+        .preferredColorScheme(themeStore.selected.colorScheme)
       }
       .preferredColorScheme(themeStore.selected.colorScheme)
       .frame(minWidth: 780, minHeight: 650)

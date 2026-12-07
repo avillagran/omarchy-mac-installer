@@ -151,9 +151,14 @@ struct OmarchyBlockProgressTrack: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    HStack(spacing: 3) {
-      ForEach(0..<blockCount, id: \.self) { index in
-        blockView(at: index)
+    Group {
+      if fraction == nil && !isVerifying && !isPaused && !reduceMotion {
+        TimelineView(.periodic(from: .now, by: 0.12)) { context in
+          let step = Int(context.date.timeIntervalSinceReferenceDate / 0.12) % max(1, blockCount)
+          trackRow(indeterminateHead: step)
+        }
+      } else {
+        trackRow(indeterminateHead: nil)
       }
     }
     .padding(3)
@@ -175,14 +180,28 @@ struct OmarchyBlockProgressTrack: View {
     }
   }
 
+  private func trackRow(indeterminateHead: Int?) -> some View {
+    HStack(spacing: 3) {
+      ForEach(0..<blockCount, id: \.self) { index in
+        blockView(at: index, indeterminateHead: indeterminateHead)
+      }
+    }
+  }
+
   @ViewBuilder
-  private func blockView(at index: Int) -> some View {
+  private func blockView(at index: Int, indeterminateHead: Int?) -> some View {
     let clamped = fraction.map { min(1, max(0, $0)) }
     let filled = clamped.map { Int(($0 * Double(blockCount)).rounded()) } ?? 0
     let isScan = scanIndex.map { index >= $0 && index < $0 + 3 } ?? false
+    let isIndeterminateWindow: Bool = {
+      guard let head = indeterminateHead else { return false }
+      let distance = (index - head + blockCount) % blockCount
+      return distance < 6
+    }()
     let isHead =
-      !isVerifying && !isPaused && clamped != nil && (clamped ?? 0) < 1 && index == filled - 1
-    let isLit = isVerifying || index < filled
+      (!isVerifying && !isPaused && clamped != nil && (clamped ?? 0) < 1 && index == filled - 1)
+      || (indeterminateHead.map { index == ($0 + 5) % blockCount } ?? false)
+    let isLit = isVerifying || index < filled || isIndeterminateWindow
 
     RoundedRectangle(cornerRadius: 2)
       .fill(blockFill(isLit: isLit, isHead: isHead, isScan: isScan))

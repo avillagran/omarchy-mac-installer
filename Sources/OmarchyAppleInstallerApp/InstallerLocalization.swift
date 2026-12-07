@@ -565,4 +565,41 @@ struct InstallerStrings: Sendable {
       ja: "自動 (macOS)", ko: "자동 (macOS)", zh: "自动 (macOS)",
       ru: "Авто (macOS)", ar: "تلقائي (macOS)")
   }
+  var downloadStandbyTitle: String {
+    pick(
+      en: "Background download ready", es: "Descarga en segundo plano lista",
+      de: "Hintergrund-Download bereit", fr: "Téléchargement en arrière-plan prêt",
+      pt: "Download em segundo plano pronto", da: "Baggrundshentning klar",
+      ja: "バックグラウンドダウンロード待機中", ko: "백그라운드 다운로드 준비됨",
+      zh: "后台下载已就绪", ru: "Фоновая загрузка готова",
+      ar: "التنزيل في الخلفية جاهز")
+  }
+  var downloadStandbySub: String {
+    pick(
+      en: "Starts automatically once your disk plan is prepared.",
+      es: "Comienza automáticamente cuando se prepare el plan de disco.",
+      de: "Startet automatisch, sobald der Festplattenplan bereit ist.",
+      fr: "Démarre automatiquement dès que le plan de disque est prêt.",
+      pt: "Começa automaticamente assim que o plano de disco for preparado.",
+      da: "Starter automatisk, når diskplanen er klar.",
+      ja: "ディスクプランの準備ができ次第、自動で開始されます。",
+      ko: "디스크 계획이 준비되면 자동으로 시작됩니다.",
+      zh: "磁盘方案准备就绪后自动开始下载。",
+      ru: "Начнётся автоматически после подготовки плана диска.",
+      ar: "يبدأ تلقائيًا فور تجهيز خطة القرص.")
+  }
+  var downloadCancelledSub: String {
+    pick(
+      en: "Download stopped before completion.",
+      es: "La descarga se detuvo antes de completarse.",
+      de: "Download vor Abschluss gestoppt.",
+      fr: "Téléchargement arrêté avant la fin.",
+      pt: "Download interrompido antes de concluir.",
+      da: "Hentning stoppet før fuldførelse.",
+      ja: "完了前にダウンロードが停止しました。",
+      ko: "완료되기 전에 다운로드가 중지되었습니다.",
+      zh: "下载在完成前已停止。",
+      ru: "Загрузка остановлена до завершения.",
+      ar: "توقف التنزيل قبل اكتماله.")
+  }
 }
