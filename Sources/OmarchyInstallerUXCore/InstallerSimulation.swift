@@ -222,20 +222,15 @@
           downloadURL: URL(string: "https://example.invalid/simulation")!)
       default: break
       }
-      for step in 1...5 {
-        progress(
-          AssetProgressUpdate(
-            stage: .downloading,
-            rows: [
-              AssetProgressRow(
-                role: "payload", fileName: "Simulated Omarchy release",
-                bytesCompleted: UInt64(step) * 800_000_000,
-                totalBytes: 4_000_000_000, phase: step == 5 ? .verified : .downloading)
-            ]))
+      // The OS payload downloads in the background dock (`AutoDownloadDock`)
+      // while the user reviews the disk split, matching `LiveInstallerEnvironment`
+      // (`includePayload: false`). Only failure scenarios fail during preparation.
+      if scenario == .downloadFailure {
         try await tick()
-        if step == 2 && scenario == .downloadFailure { throw URLError(.networkConnectionLost) }
+        throw URLError(.networkConnectionLost)
       }
       if scenario == .invalidDownload {
+        try await tick()
         throw ArtifactStageError.digestMismatch(
           expected: "simulation-expected", actual: "simulation-corrupt")
       }

@@ -451,13 +451,11 @@ struct OnePageInstallerView: View {
           .foregroundStyle(palette.secondaryText)
           .fixedSize(horizontal: false, vertical: true)
       case .preparingPlan(let update), .planPrepared(_, let update):
-        Text(
-          update.stage == .downloading
-            ? PlainLanguage.downloadingPackagesTitle
-            : PlainLanguage.preparingStageTitle(update.stage)
-        )
-        .font(OmarchyTheme.title)
-        .foregroundStyle(palette.text)
+        let displayStage: AssetPreparationStage =
+          update.stage == .downloading ? .inspectingEngine : update.stage
+        Text(PlainLanguage.preparingStageTitle(displayStage))
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
       case .planReview, .awaitingInstall:
         Text(strings.splitHeadline)
           .font(OmarchyTheme.title)
@@ -1093,59 +1091,24 @@ private struct PreparingBlockPanel: View {
   let update: AssetProgressUpdate
   let palette: OmarchyPalette
 
-  @State private var lastCompleted: UInt64 = 0
-  @State private var lastTotal: UInt64 = 0
-
-  private var package: AssetProgressRow? {
-    update.rows.first { $0.role == "payload" }
+  private var displayStage: AssetPreparationStage {
+    update.stage == .downloading ? .inspectingEngine : update.stage
   }
 
   var body: some View {
     Panel {
       VStack(alignment: .leading, spacing: 10) {
-        HStack {
-          Text(PlainLanguage.preparingStageTitle(update.stage))
-            .font(OmarchyTheme.heading)
-            .foregroundStyle(palette.text)
-          Spacer(minLength: 8)
-          if let accessory {
-            Text(accessory)
-              .font(OmarchyTheme.mono(10.5))
-              .foregroundStyle(palette.mutedText)
-          }
-        }
+        Text(PlainLanguage.preparingStageTitle(displayStage))
+          .font(OmarchyTheme.heading)
+          .foregroundStyle(palette.text)
         OmarchyBlockProgressTrack(
-          fraction: fraction,
+          fraction: nil,
           blockCount: 36,
           palette: palette
         )
       }
       .padding(.vertical, 4)
     }
-    .onChange(of: update, initial: true) { _, _ in
-      if let package, package.totalBytes > 0 {
-        lastCompleted = package.bytesCompleted
-        lastTotal = package.totalBytes
-      }
-    }
-  }
-
-  private var fraction: Double? {
-    if update.stage == .downloading, let package, package.totalBytes > 0 {
-      return Double(package.bytesCompleted) / Double(package.totalBytes)
-    }
-    guard lastTotal > 0 else { return nil }
-    return Double(lastCompleted) / Double(lastTotal)
-  }
-
-  private var accessory: String? {
-    guard update.stage == .downloading, let package,
-      package.totalBytes > 0, package.bytesCompleted < package.totalBytes
-    else {
-      return nil
-    }
-    return
-      "\(PlainLanguage.bytes(package.bytesCompleted)) / \(PlainLanguage.bytes(package.totalBytes))"
   }
 }
 
