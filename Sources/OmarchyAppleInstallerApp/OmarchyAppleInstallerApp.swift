@@ -66,9 +66,8 @@ struct OmarchyAppleInstallerApp: App {
   @NSApplicationDelegateAdaptor(InstallerApplicationDelegate.self)
   private var applicationDelegate
 
-  /// Testers switch to a pre-release channel here. The choice only picks among
-  /// the URLs already signed into this build; changing it restarts the check so
-  /// nothing planned against one channel is installed from the other.
+  @State private var themeStore = OmarchyThemeStore()
+  @State private var localization = InstallerLocalizationStore()
   @State private var liveSession: InstallerSession?
   @State private var showsRemoval = false
   @State private var removalInProgress = false
@@ -126,13 +125,14 @@ struct OmarchyAppleInstallerApp: App {
               "Removal needs review", systemImage: "externaldrive.badge.exclamationmark",
               description: Text(
                 "Check the removal record and disk layout before changing any disks."))
-
           }
         } else {
           installerContent
         }
       }
       .id(generation)
+      .environment(themeStore)
+      .environment(localization)
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
       ) { _ in
@@ -154,22 +154,18 @@ struct OmarchyAppleInstallerApp: App {
           }, onClose: { showsRemoval = false }, onRequiresReview: { removalNeedsReview = true },
           simulationScenario: previewRemovalScenario)
       }
-      .preferredColorScheme(previewColorScheme)
-      .frame(minWidth: 640)
+      .preferredColorScheme(themeStore.selected.colorScheme)
+      .frame(minWidth: 780, minHeight: 650)
       .background(
         InstallerWindowPlacer(
           growth: OnePageInstallerView.maximumContentHeight
             - OnePageInstallerView.minimumContentHeight)
       )
       .omarchyTypography()
-      .tint(OmarchyTheme.accent)
-      // The window itself takes the theme colour, title bar included, so the
-      // translucent system title bar never tints from the wallpaper behind.
-      .containerBackground(OmarchyTheme.window, for: .window)
+      .tint(themeStore.selected.accent)
+      .containerBackground(themeStore.selected.deep, for: .window)
     }
-    .defaultSize(width: 780, height: 600)
-    // Every launch opens where InstallerWindowPlacer puts it, not where the
-    // window was last left.
+    .defaultSize(width: 880, height: 700)
     .restorationBehavior(.disabled)
     .windowResizability(.contentSize)
     .windowStyle(.hiddenTitleBar)
@@ -188,7 +184,16 @@ struct OmarchyAppleInstallerApp: App {
               }
             }.disabled(!simulation.canChangeChannel)
             Toggle("Slow Playback", isOn: $simulation.slow)
-            Toggle("Dark Appearance", isOn: $simulation.dark)
+            Picker("Theme", selection: $themeStore.selected) {
+              ForEach(OmarchyPalette.allCases) { option in
+                Text(option.displayName).tag(option)
+              }
+            }
+            Picker("Language", selection: $localization.language) {
+              ForEach(InstallerLanguage.allCases) { lang in
+                Text("\(lang.shortCode) · \(lang.nativeName)").tag(lang)
+              }
+            }
             Divider()
             Picker("Removal Scenario", selection: $simulation.removalScenario) {
               ForEach(RemovalPreviewScenario.allCases, id: \.self) { item in
@@ -221,8 +226,6 @@ struct OmarchyAppleInstallerApp: App {
       }
       if InstallerBuildProfile.current.showsReleaseChannels {
         CommandMenu(PlainLanguage.channelMenuTitle) {
-          // One toggle per channel rather than an inline picker, so a channel
-          // with nothing for this Mac can be shown but not chosen.
           ForEach(ReleaseChannel.allCases, id: \.self) { option in
             let availability = liveSession?.channelAvailability[option]
             Toggle(
@@ -246,13 +249,6 @@ struct OmarchyAppleInstallerApp: App {
         }
       }
     }
-  }
-
-  private var previewColorScheme: ColorScheme? {
-    #if DEBUG
-      if isSimulation { return simulation.dark ? .dark : .light }
-    #endif
-    return nil
   }
 
   private var previewRemovalScenario: String? {

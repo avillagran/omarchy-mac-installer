@@ -11,7 +11,7 @@ struct Panel<Content: View>: View {
       content
     }
     .padding(.horizontal, 14)
-    .padding(.vertical, 13)
+    .padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(
       RoundedRectangle(cornerRadius: OmarchyTheme.cardRadius)
@@ -19,7 +19,7 @@ struct Panel<Content: View>: View {
     )
     .overlay(
       RoundedRectangle(cornerRadius: OmarchyTheme.cardRadius)
-        .strokeBorder(OmarchyTheme.separator, lineWidth: 1)
+        .strokeBorder(OmarchyTheme.borderSubtle, lineWidth: 1)
     )
   }
 }
@@ -48,27 +48,202 @@ struct FactGrid: View {
   }
 }
 
+struct OmarchyStatusLED: View {
+  let color: Color
+  var pulsing: Bool = false
+
+  @State private var dimmed = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    Circle()
+      .fill(color)
+      .frame(width: 7, height: 7)
+      .shadow(color: color.opacity(0.75), radius: 4)
+      .opacity(pulsing && dimmed && !reduceMotion ? 0.3 : 1)
+      .onAppear {
+        if pulsing && !reduceMotion {
+          withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+            dimmed = true
+          }
+        }
+      }
+      .onChange(of: pulsing) { _, active in
+        if active && !reduceMotion {
+          dimmed = false
+          withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+            dimmed = true
+          }
+        } else {
+          dimmed = false
+        }
+      }
+  }
+}
+
+struct OmarchyKeycap: View {
+  let label: String
+  var palette: OmarchyPalette? = nil
+
+  var body: some View {
+    let surface = palette?.card ?? OmarchyTheme.card
+    let border = palette?.borderStrong ?? OmarchyTheme.separator
+    let text = palette?.secondaryText ?? OmarchyTheme.secondaryText
+    Text(label)
+      .font(OmarchyTheme.mono(10, .medium))
+      .foregroundStyle(text)
+      .padding(.horizontal, 5.5)
+      .frame(minWidth: 20, minHeight: 19)
+      .background(RoundedRectangle(cornerRadius: 4.5).fill(surface))
+      .overlay(
+        RoundedRectangle(cornerRadius: 4.5)
+          .strokeBorder(border, lineWidth: 1)
+      )
+  }
+}
+
+struct OmarchyInfoNote: View {
+  let glyph: String
+  let text: String
+  var caution: Bool = false
+  let palette: OmarchyPalette
+
+  var body: some View {
+    let tint = caution ? palette.caution : palette.accent
+    HStack(alignment: .top, spacing: 10) {
+      Text(glyph)
+        .font(OmarchyTheme.mono(11, .bold))
+        .foregroundStyle(tint)
+        .frame(width: 19, height: 19)
+        .background(RoundedRectangle(cornerRadius: 5).fill(tint.opacity(0.16)))
+      Text(text)
+        .font(OmarchyTheme.detail)
+        .foregroundStyle(palette.secondaryText)
+        .lineSpacing(2)
+        .fixedSize(horizontal: false, vertical: true)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 9)
+    .background(
+      RoundedRectangle(cornerRadius: 8)
+        .fill(caution ? tint.opacity(0.08) : palette.card)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 8)
+        .strokeBorder(caution ? tint.opacity(0.4) : palette.border, lineWidth: 1)
+    )
+  }
+}
+
+/// Omarchy-style segmented block progress track (`36` crisp blocks by default)
+/// used for both the persistent bottom background download dock and the
+/// installation progress panel.
+struct OmarchyBlockProgressTrack: View {
+  let fraction: Double?
+  var blockCount: Int = 36
+  let palette: OmarchyPalette
+  var isVerifying: Bool = false
+  var isPaused: Bool = false
+  var scanIndex: Int? = nil
+
+  @State private var headPulse = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    HStack(spacing: 3) {
+      ForEach(0..<blockCount, id: \.self) { index in
+        blockView(at: index)
+      }
+    }
+    .padding(3)
+    .background(RoundedRectangle(cornerRadius: 5).fill(palette.card))
+    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(palette.border, lineWidth: 1))
+    .environment(\.layoutDirection, .leftToRight)
+    .onAppear {
+      guard !reduceMotion else { return }
+      withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+        headPulse = true
+      }
+    }
+    .accessibilityRepresentation {
+      if let fraction {
+        ProgressView("Progress", value: min(1, max(0, fraction)))
+      } else {
+        ProgressView("In progress")
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func blockView(at index: Int) -> some View {
+    let clamped = fraction.map { min(1, max(0, $0)) }
+    let filled = clamped.map { Int(($0 * Double(blockCount)).rounded()) } ?? 0
+    let isScan = scanIndex.map { index >= $0 && index < $0 + 3 } ?? false
+    let isHead = !isVerifying && !isPaused && clamped != nil && (clamped ?? 0) < 1 && index == filled - 1
+    let isLit = isVerifying || index < filled
+
+    RoundedRectangle(cornerRadius: 2)
+      .fill(blockFill(isLit: isLit, isHead: isHead, isScan: isScan))
+      .overlay(
+        RoundedRectangle(cornerRadius: 2)
+          .strokeBorder(blockBorder(isLit: isLit, isScan: isScan), lineWidth: 0.75)
+      )
+      .frame(height: 10)
+      .shadow(
+        color: isHead || isScan ? (isVerifying ? palette.caution : palette.accent).opacity(0.65) : .clear,
+        radius: isHead || isScan ? 4 : 0
+      )
+      .opacity(blockOpacity(isLit: isLit, isHead: isHead))
+  }
+
+  private func blockFill(isLit: Bool, isHead: Bool, isScan: Bool) -> Color {
+    if isScan { return Color.white }
+    if isVerifying { return palette.caution }
+    if isHead { return Color(hex: palette.fieldRampHex[4]) }
+    if isLit { return palette.accent }
+    return palette.deep
+  }
+
+  private func blockBorder(isLit: Bool, isScan: Bool) -> Color {
+    if isScan { return Color.white }
+    if isVerifying { return palette.caution }
+    if isLit { return palette.accent }
+    return palette.border
+  }
+
+  private func blockOpacity(isLit: Bool, isHead: Bool) -> Double {
+    if isPaused && isLit { return 0.38 }
+    if isHead && headPulse && !reduceMotion { return 0.52 }
+    return 1
+  }
+}
+
 struct StatusBadge: View {
-  enum Kind { case ok, blocked }
+  enum Kind { case ok, blocked, caution }
 
   let text: String
   let kind: Kind
 
   var body: some View {
-    Text(text)
-      .font(OmarchyTheme.badge)
-      .textCase(.uppercase)
-      .tracking(OmarchyTheme.buttonTracking)
-      .foregroundStyle(
-        kind == .ok ? OmarchyTheme.accentText : Color.white
-      )
-      .padding(.horizontal, 12)
-      .padding(.vertical, 4)
-      .background(
-        Capsule().fill(
-          kind == .ok ? OmarchyTheme.accent : OmarchyTheme.danger
-        )
-      )
+    let color: Color =
+      switch kind {
+      case .ok: OmarchyTheme.accent
+      case .blocked: OmarchyTheme.danger
+      case .caution: OmarchyTheme.caution
+      }
+    HStack(spacing: 5) {
+      Circle()
+        .fill(color)
+        .frame(width: 6, height: 6)
+      Text(text)
+        .font(OmarchyTheme.badge)
+        .textCase(.lowercase)
+        .foregroundStyle(color)
+    }
+    .padding(.horizontal, 9)
+    .padding(.vertical, 3)
+    .background(Capsule().fill(color.opacity(0.14)))
   }
 }
 
@@ -77,13 +252,8 @@ struct DiskBar: View {
   let omarchyBytes: UInt64
   var unallocatedBytes: UInt64 = 0
   var macOSSpaceCaution: String?
-  /// When set, the divider between the segments is draggable and reports the
-  /// Omarchy share of the disk (0...1) as it moves.
   var onAdjustOmarchyFraction: ((Double) -> Void)?
-  /// Called once when the drag ends, with the final Omarchy share.
   var onCommitOmarchyFraction: ((Double) -> Void)?
-  /// While set, the divider is drawn but drags are ignored (a re-plan is in
-  /// flight). Keeping the handle on screen avoids it flashing off and on.
   var isFrozen = false
 
   var body: some View {
@@ -91,33 +261,53 @@ struct DiskBar: View {
       let total = max(1, Double(macOSBytes + omarchyBytes + unallocatedBytes))
       let width = geometry.size.width
       let omarchyWidth = width * Double(omarchyBytes) / total
+      let macWidth = max(0, width - omarchyWidth)
       ZStack(alignment: .leading) {
         HStack(spacing: 0) {
-          segment(
-            name: unallocatedBytes > 0 ? "macOS and free space" : "macOS",
-            bytes: macOSBytes + unallocatedBytes,
-            width: width - omarchyWidth,
-            background: macOSSpaceCaution == nil ? OmarchyTheme.track : OmarchyTheme.caution,
-            foreground: macOSSpaceCaution == nil
-              ? OmarchyTheme.secondaryText : OmarchyTheme.accentText
-          )
-          segment(
-            name: "Omarchy",
-            bytes: omarchyBytes,
-            width: omarchyWidth,
-            background: OmarchyTheme.accent,
-            foreground: OmarchyTheme.accentText
-          )
+          ZStack {
+            if macOSSpaceCaution != nil {
+              OmarchyTheme.caution
+            } else {
+              ZStack(alignment: .trailing) {
+                OmarchyTheme.surface2
+                HatchedOverlay(stroke: OmarchyTheme.separator.opacity(0.55))
+                  .frame(width: max(0, macWidth * 0.42))
+              }
+            }
+            Text(PlainLanguage.bytes(macOSBytes + unallocatedBytes))
+              .accessibilityLabel(
+                (unallocatedBytes > 0 ? "macOS and free space " : "macOS ")
+                  + PlainLanguage.bytes(macOSBytes + unallocatedBytes))
+              .font(OmarchyTheme.mono(10.5, .medium))
+              .foregroundStyle(
+                macOSSpaceCaution == nil ? OmarchyTheme.secondaryText : OmarchyTheme.accentText
+              )
+              .lineLimit(1)
+              .padding(.horizontal, 6)
+          }
+          .frame(width: macWidth)
+
+          ZStack {
+            OmarchyTheme.accent
+            Text("Omarchy · \(PlainLanguage.bytes(omarchyBytes))")
+              .accessibilityLabel("Omarchy " + PlainLanguage.bytes(omarchyBytes))
+              .font(OmarchyTheme.mono(10.5, .bold))
+              .foregroundStyle(OmarchyTheme.accentText)
+              .lineLimit(1)
+              .padding(.horizontal, 6)
+          }
+          .frame(width: max(0, omarchyWidth))
         }
+
         if onAdjustOmarchyFraction != nil {
           RoundedRectangle(cornerRadius: 3)
             .fill(OmarchyTheme.handle)
-            .frame(width: 6, height: 18)
+            .frame(width: 6, height: 24)
             .overlay(
               RoundedRectangle(cornerRadius: 3)
-                .strokeBorder(Color.black.opacity(0.25), lineWidth: 1)
+                .strokeBorder(OmarchyTheme.window, lineWidth: 1.5)
             )
-            .shadow(color: .black.opacity(0.4), radius: 1.5)
+            .shadow(color: .black.opacity(0.45), radius: 2)
             .offset(x: min(max(4, width - omarchyWidth - 3), width - 10))
         }
       }
@@ -137,8 +327,13 @@ struct DiskBar: View {
         including: onAdjustOmarchyFraction == nil ? .none : .all
       )
     }
-    .frame(height: 24)
-    .clipShape(RoundedRectangle(cornerRadius: 8))
+    .frame(height: 32)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .overlay(
+      RoundedRectangle(cornerRadius: 7)
+        .strokeBorder(OmarchyTheme.separator, lineWidth: 1)
+    )
+    .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Disk space")
     .accessibilityValue(
@@ -157,31 +352,29 @@ struct DiskBar: View {
       onCommitOmarchyFraction?(min(1, max(0, (Double(omarchyBytes) + change) / total)))
     }
   }
+}
 
-  private func segment(
-    name: String,
-    bytes: UInt64,
-    width: CGFloat,
-    background: Color,
-    foreground: Color
-  ) -> some View {
-    ZStack {
-      background
-      // Center each live capacity in the full area on its side of the handle.
-      Text(PlainLanguage.bytes(bytes))
-        .accessibilityLabel(name + " " + PlainLanguage.bytes(bytes))
-        .font(OmarchyTheme.badge)
-        .foregroundStyle(foreground)
-        .lineLimit(1)
-        .padding(.horizontal, 4)
+private struct HatchedOverlay: View {
+  let stroke: Color
+
+  var body: some View {
+    Canvas { context, size in
+      var path = Path()
+      let step: CGFloat = 7
+      var x: CGFloat = -size.height
+      while x < size.width + size.height {
+        path.move(to: CGPoint(x: x, y: size.height))
+        path.addLine(to: CGPoint(x: x + size.height, y: 0))
+        x += step
+      }
+      context.stroke(path, with: .color(stroke), lineWidth: 1)
     }
-    .frame(width: max(0, width))
   }
 }
 
 struct ProgressTrack: View {
   let fraction: Double?
-  var height: CGFloat = 6
+  var height: CGFloat = 8
 
   @State private var sweep = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -189,15 +382,15 @@ struct ProgressTrack: View {
   var body: some View {
     GeometryReader { geometry in
       ZStack(alignment: .leading) {
-        Capsule().fill(OmarchyTheme.track)
+        RoundedRectangle(cornerRadius: 4).fill(OmarchyTheme.track)
         if let fraction {
-          Capsule()
+          RoundedRectangle(cornerRadius: 4)
             .fill(OmarchyTheme.accent)
             .frame(width: geometry.size.width * min(1, max(0, fraction)))
             .animation(reduceMotion ? nil : .linear(duration: 0.18), value: fraction)
         } else {
-          Capsule()
-            .fill(OmarchyTheme.accent.opacity(0.75))
+          RoundedRectangle(cornerRadius: 4)
+            .fill(OmarchyTheme.accent.opacity(0.8))
             .frame(width: geometry.size.width * 0.32)
             .offset(x: sweep ? geometry.size.width * 0.68 : 0)
             .animation(
@@ -224,15 +417,16 @@ struct RecoveryStepRow: View {
   let step: RecoveryStep
 
   var body: some View {
-    HStack(alignment: .center, spacing: 13) {
+    HStack(alignment: .center, spacing: 12) {
       Text("\(step.number)")
-        .font(OmarchyTheme.numeral)
-        .foregroundStyle(OmarchyTheme.accentText)
+        .font(OmarchyTheme.mono(11, .semibold))
+        .foregroundStyle(OmarchyTheme.accent)
         .frame(width: 24, height: 24)
-        .background(Circle().fill(OmarchyTheme.accent))
+        .background(RoundedRectangle(cornerRadius: 6).fill(OmarchyTheme.accentSoft))
       VStack(alignment: .leading, spacing: 3) {
         Text(step.title)
           .font(OmarchyTheme.heading)
+          .foregroundStyle(OmarchyTheme.text)
         if let detail = step.detail {
           Text(detail)
             .omarchyHelpText()
@@ -248,7 +442,7 @@ struct RecoveryStepRow: View {
     )
     .overlay(
       RoundedRectangle(cornerRadius: OmarchyTheme.cardRadius)
-        .strokeBorder(OmarchyTheme.separator, lineWidth: 1)
+        .strokeBorder(OmarchyTheme.borderSubtle, lineWidth: 1)
     )
   }
 }
@@ -266,15 +460,14 @@ struct TechnicalDetailText: View {
       .padding(10)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(
-        RoundedRectangle(cornerRadius: 8).fill(OmarchyTheme.window)
+        RoundedRectangle(cornerRadius: 7).fill(OmarchyTheme.deep)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 7).strokeBorder(OmarchyTheme.borderSubtle, lineWidth: 1)
       )
   }
 }
 
-/// Try Omarchy's buttons: bold uppercase monospace on a rounded rectangle.
-/// The system's large bordered styles render as capsules, which the approved
-/// look rejects. Labels stay in sentence case in source; only the drawing is
-/// uppercase, so VoiceOver reads them normally.
 struct OmarchyButtonStyle: ButtonStyle {
   enum Kind { case primary, secondary, danger }
 
@@ -296,12 +489,10 @@ private struct OmarchyButtonBody: View {
     let colors = self.colors
     configuration.label
       .font(OmarchyTheme.button)
-      .textCase(.uppercase)
-      .tracking(OmarchyTheme.buttonTracking)
       .lineLimit(1)
       .fixedSize()
       .foregroundStyle(colors.foreground)
-      .padding(.horizontal, 18)
+      .padding(.horizontal, 16)
       .frame(height: OmarchyTheme.buttonHeight)
       .background(
         RoundedRectangle(cornerRadius: OmarchyTheme.buttonRadius)
@@ -328,16 +519,15 @@ private struct OmarchyButtonBody: View {
     case .secondary:
       return (
         hovered ? OmarchyTheme.buttonHoverText : OmarchyTheme.text,
-        pressed ? OmarchyTheme.buttonPressedSurface : OmarchyTheme.card,
-        hovered ? OmarchyTheme.accent : OmarchyTheme.separator
+        pressed ? OmarchyTheme.buttonPressedSurface : OmarchyTheme.surface2,
+        hovered ? OmarchyTheme.mutedText : OmarchyTheme.separator
       )
     case .danger:
-      // Quiet until the pointer commits to it, then filled red.
       let filled = pressed || hovered
       return (
         filled ? OmarchyTheme.window : OmarchyTheme.danger,
-        filled ? OmarchyTheme.danger.opacity(pressed ? 0.8 : 1) : OmarchyTheme.card,
-        filled ? OmarchyTheme.danger : OmarchyTheme.separator
+        filled ? OmarchyTheme.danger.opacity(pressed ? 0.8 : 1) : OmarchyTheme.danger.opacity(0.1),
+        filled ? OmarchyTheme.danger : OmarchyTheme.danger.opacity(0.45)
       )
     }
   }

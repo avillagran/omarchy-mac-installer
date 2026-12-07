@@ -59,7 +59,6 @@
       )
       .id(controls.generation)
       .task { await continueAtLaunch() }
-      .preferredColorScheme(controls.dark ? .dark : .light)
       .onChange(of: controls.scenario) { _, _ in controls.reset() }
       .onChange(of: controls.slow) { _, _ in controls.reset() }
       .onChange(of: controls.channel) { _, _ in controls.reset() }

@@ -3,29 +3,25 @@ import OmarchyAppleInstallerTrustCore
 import OmarchyInstallerUXCore
 import SwiftUI
 
-/// Version 2 of the installer: one page. The wordmark on top, this Mac in a
-/// line, then whatever the moment needs — a download bar, the disk split, an
-/// install bar, the Recovery steps — and one primary action underneath.
-/// The trust chain and the session are untouched; only the presentation is
-/// flattened.
+/// Modernized Omarchy installer view (Antü · Sidecar layout with Küyen sidebar
+/// rail, Küyen title-bar theme dots, auto-cycling TTFX wordmark with
+/// omarchy.org's 5-band gradient, real-time 11-language selector, and
+/// persistent 36-block Auto-download footer dock).
+///
+/// The trust chain and session state machine remain untouched; only the
+/// presentation is modernized.
 struct OnePageInstallerView: View {
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(OmarchyThemeStore.self) private var themeStore
+  @Environment(InstallerLocalizationStore.self) private var localization
+
   @State private var session: InstallerSession
   @State private var showsRecoveryRetryConfirmation = false
-  /// The last host seen, so the header stays on the page through the phases
-  /// that no longer carry it.
   @State private var host: HostDisplay?
-  /// The size the owner chose for Omarchy, kept through installation so the
-  /// header names it instead of the most Omarchy could take.
   @State private var chosenOmarchyBytes: UInt64?
-  @State private var contentHeight: CGFloat = 400
-  /// Set while the native Recovery handoff is prepared before shutdown, and
-  /// what to tell the owner if that or the shutdown request fails.
   @State private var preparingShutdown = false
   @State private var shutdownFailure: String?
-  /// Which channel this Mac reads. Owned by the scene so the banner always
-  /// names the channel the next preparation will actually fetch; `nil` when
-  /// the bundle has no release descriptor to fetch from.
+
   let channel: ReleaseChannel?
   let onChannelAvailability: (Bool) -> Void
   let onSessionAvailable: (InstallerSession) -> Void
@@ -46,43 +42,35 @@ struct OnePageInstallerView: View {
     self.onSessionAvailable = onSessionAvailable
   }
 
-  /// The window fits its content between these heights. A phase shorter than
-  /// the minimum, such as the first screen, keeps its content at the top and
-  /// its buttons at the bottom; a taller one scrolls past the maximum.
+  /// Preserved for InstallerWindowPlacement calculations.
   static let minimumContentHeight: CGFloat = 400
   static let maximumContentHeight: CGFloat = 680
 
+  private var palette: OmarchyPalette { themeStore.selected }
+  private var strings: InstallerStrings { localization.strings }
+
   var body: some View {
-    ScrollView {
-      VStack(spacing: 0) {
-        OmarchyWordmark()
-          .frame(maxWidth: 400)
-          .padding(.top, 24)
-          .padding(.bottom, 16)
-        header.padding(.bottom, 20)
-        VStack(alignment: .leading, spacing: 14) { stage }
-          .frame(maxWidth: 560)
-        Spacer(minLength: 0)
-        HStack(spacing: 16) { actions }
-          .padding(.top, 24)
-          .padding(.bottom, 24)
+    VStack(spacing: 0) {
+      windowTitleBar
+      HStack(spacing: 0) {
+        sidebarRail
+        rightStage
       }
-      .frame(maxWidth: .infinity, minHeight: Self.minimumContentHeight, alignment: .top)
-      .padding(.horizontal, 40)
-      .background {
-        GeometryReader { geometry in
-          Color.clear.preference(key: InstallerContentHeight.self, value: geometry.size.height)
-        }
-      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      AutoDownloadDock(
+        palette: palette,
+        strings: strings,
+        prefetchState: session.prefetchState,
+        isSimulation: session.isSimulation,
+        hostSupported: session.modelSupported ?? true,
+        onRetry: session.canRetryPrefetch ? { session.retryPrefetch() } : nil
+      )
     }
-    .frame(
-      height: min(max(contentHeight, Self.minimumContentHeight), Self.maximumContentHeight)
-    )
-    .onPreferenceChange(InstallerContentHeight.self) { height in
-      if height > 0 { contentHeight = height }
-    }
-    .foregroundStyle(OmarchyTheme.text)
-    .background(OmarchyTheme.window)
+    .frame(minWidth: 780, idealWidth: 880, minHeight: 650, idealHeight: 700)
+    .foregroundStyle(palette.text)
+    .background(palette.window)
+    .preferredColorScheme(palette.colorScheme)
+    .environment(\.layoutDirection, localization.language.layoutDirection)
     .onChange(of: session.canChangeChannel, initial: true) { _, available in
       onChannelAvailability(available)
     }
@@ -91,8 +79,6 @@ struct OnePageInstallerView: View {
       await recheck()
     }
     .onChange(of: channel) { _, _ in
-      // Switching channel discards anything already planned: the new channel
-      // may name a different release entirely.
       Task { await recheck() }
     }
     .onChange(of: scenePhase) { _, phase in
@@ -102,7 +88,6 @@ struct OnePageInstallerView: View {
     }
     .onChange(of: session.phase, initial: true) { _, phase in
       remember(phase)
-      // One page has no "everything is ready" stop: go straight to the plan.
       if case .planPrepared = phase {
         session.continueToPlanReview()
       }
@@ -119,6 +104,8 @@ struct OnePageInstallerView: View {
           },
           onCheckHelper: { await session.checkWhetherHelperIsSwitchedOff() }
         )
+        .preferredColorScheme(palette.colorScheme)
+        .environment(\.layoutDirection, localization.language.layoutDirection)
       }
     }
     .sheet(isPresented: $showsRecoveryRetryConfirmation) {
@@ -132,47 +119,364 @@ struct OnePageInstallerView: View {
         },
         onCancel: { showsRecoveryRetryConfirmation = false }
       )
+      .preferredColorScheme(palette.colorScheme)
     }
   }
 
-  // MARK: Header — this Mac in one line
+  // MARK: Window Title Bar (Küyen Design 3 Theme Dots + Real-Time Language Picker)
 
-  /// Inspects the Mac, then re-reads what each channel offers it.
-  private func recheck() async {
-    await session.inspect()
-    await session.refreshChannelAvailability()
-  }
+  private var windowTitleBar: some View {
+    HStack(spacing: 10) {
+      // Reserve leading room for macOS native traffic lights on hiddenTitleBar.
+      Color.clear
+        .frame(width: 68, height: 1)
 
-  @ViewBuilder
-  private var header: some View {
-    if let host {
-      HStack(spacing: 12) {
-        Text(host.header(chosenOmarchyBytes: chosenOmarchyBytes))
-          .font(OmarchyTheme.eyebrow)
-          .textCase(.uppercase)
-          .foregroundStyle(OmarchyTheme.accent)
-        if let supported = session.modelSupported {
-          StatusBadge(
-            text: supported ? PlainLanguage.supportedBadge : PlainLanguage.blockedBadge,
-            kind: supported ? .ok : .blocked)
-        }
-        if let channel {
-          StatusBadge(text: PlainLanguage.badge(for: channel), kind: .ok)
+      Text(strings.windowTitle)
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(palette.secondaryText)
+        .lineLimit(1)
+
+      Spacer(minLength: 8)
+
+      // Küyen Design 3 circular theme dot swatches
+      HStack(spacing: 7) {
+        ForEach(OmarchyPalette.allCases) { option in
+          let active = option == palette
+          Button {
+            themeStore.select(option)
+          } label: {
+            Circle()
+              .fill(option.accent)
+              .frame(width: 12, height: 12)
+              .overlay(
+                Circle()
+                  .strokeBorder(palette.deep, lineWidth: active ? 2 : 0)
+                  .padding(-1.5)
+              )
+              .overlay(
+                Circle()
+                  .strokeBorder(active ? palette.text : palette.borderStrong.opacity(0.6), lineWidth: active ? 1.5 : 0.75)
+                  .padding(active ? -3 : 0)
+              )
+          }
+          .buttonStyle(.plain)
+          .help(option.displayName)
+          .accessibilityLabel("\(option.displayName) theme")
         }
       }
-      .lineLimit(1)
-    } else {
-      Text(PlainLanguage.inspectingHeadline)
-        .font(OmarchyTheme.eyebrow)
-        .textCase(.uppercase)
-        .foregroundStyle(OmarchyTheme.accent)
+      .padding(.horizontal, 6)
+
+      // Real-time 11-language selector
+      Menu {
+        ForEach(InstallerLanguage.allCases) { lang in
+          Button {
+            localization.language = lang
+          } label: {
+            let suffix = lang.isRTL ? " (RTL)" : ""
+            let mark = lang == localization.language ? "✓ " : ""
+            Text("\(mark)\(lang.shortCode) · \(lang.nativeName)\(suffix)")
+          }
+        }
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "globe")
+            .font(.system(size: 10.5))
+          Text(localization.language.shortCode)
+            .font(OmarchyTheme.mono(10.5, .semibold))
+        }
+        .foregroundStyle(palette.secondaryText)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background(RoundedRectangle(cornerRadius: 6).fill(palette.card))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.borderStrong, lineWidth: 1))
+      }
+      .menuStyle(.borderlessButton)
+      .fixedSize()
+      .help("Switch language")
+
+      if let channel {
+        StatusBadge(text: PlainLanguage.badge(for: channel), kind: .caution)
+      }
+    }
+    .padding(.horizontal, 12)
+    .frame(height: 38)
+    .background(palette.deep)
+    .overlay(alignment: .bottom) {
+      Rectangle()
+        .fill(palette.border)
+        .frame(height: 1)
+    }
+    .environment(\.layoutDirection, .leftToRight)
+  }
+
+  // MARK: Küyen Design 1 Sidebar Rail (188pt)
+
+  private struct RailStep: Identifiable {
+    let id: Int
+    let title: String
+    let subtitle: String
+  }
+
+  private var railSteps: [RailStep] {
+    let omarchySummary: String =
+      if let bytes = chosenOmarchyBytes {
+        "\(PlainLanguage.bytes(bytes)) Omarchy"
+      } else {
+        strings.stepSubDiskSplit
+      }
+    return [
+      RailStep(id: 0, title: strings.stepCheck, subtitle: hostSubtitle),
+      RailStep(id: 1, title: strings.stepDiskSplit, subtitle: omarchySummary),
+      RailStep(id: 2, title: strings.stepAuthorize, subtitle: strings.stepSubAuthorize),
+      RailStep(id: 3, title: strings.stepInstalling, subtitle: strings.stepSubInstalling),
+      RailStep(id: 4, title: strings.stepRecovery, subtitle: strings.stepSubRecovery),
+    ]
+  }
+
+  private var hostSubtitle: String {
+    if let supported = session.modelSupported {
+      return supported ? strings.supportedValue.lowercased() : strings.blockedValue.lowercased()
+    }
+    return strings.stepSubCheck
+  }
+
+  private var activeStepIndex: Int {
+    switch session.phase {
+    case .inspecting, .welcome, .unsupported, .existingInstallRefused, .preparingPlan, .planPrepared:
+      return 0
+    case .planReview:
+      return 1
+    case .awaitingInstall:
+      return 2
+    case .installing:
+      return 3
+    case .awaitingRecovery, .done:
+      return 4
+    case .failed:
+      return session.hasExecutionStarted ? 3 : 0
     }
   }
 
-  // MARK: The middle of the page
+  private var sidebarRail: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(strings.installPlanHeader)
+        .font(OmarchyTheme.mono(9.5, .medium))
+        .tracking(1.3)
+        .foregroundStyle(palette.mutedText)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
+
+      ForEach(railSteps) { step in
+        let isCurrent = step.id == activeStepIndex
+        let isDone = step.id < activeStepIndex
+        HStack(spacing: 10) {
+          ZStack {
+            RoundedRectangle(cornerRadius: 6)
+              .fill(
+                isCurrent
+                  ? palette.accent
+                  : isDone ? palette.accentSoft : Color.clear
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                  .strokeBorder(
+                    isCurrent
+                      ? palette.accent
+                      : isDone ? palette.accent.opacity(0.45) : palette.border,
+                    lineWidth: 1
+                  )
+              )
+            Text(isDone ? "✓" : "\(step.id + 1)")
+              .font(OmarchyTheme.mono(11, isCurrent ? .semibold : .medium))
+              .foregroundStyle(
+                isCurrent ? palette.accentText : isDone ? palette.accent : palette.mutedText
+              )
+          }
+          .frame(width: 22, height: 22)
+
+          VStack(alignment: .leading, spacing: 1) {
+            Text(step.title)
+              .font(.system(size: 12.5, weight: isCurrent ? .semibold : .medium))
+              .foregroundStyle(isCurrent ? palette.text : palette.secondaryText)
+              .lineLimit(1)
+            Text(step.subtitle)
+              .font(OmarchyTheme.mono(10))
+              .foregroundStyle(palette.mutedText)
+              .lineLimit(1)
+              .truncationMode(.tail)
+          }
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(
+          RoundedRectangle(cornerRadius: 8)
+            .fill(isCurrent ? palette.surface2 : Color.clear)
+        )
+        .overlay(alignment: .leading) {
+          if isCurrent {
+            RoundedRectangle(cornerRadius: 2)
+              .fill(palette.accent)
+              .frame(width: 2.5)
+              .padding(.vertical, 7)
+              .offset(x: -10)
+              .shadow(color: palette.accent.opacity(0.85), radius: 5)
+          }
+        }
+      }
+
+      Spacer(minLength: 12)
+
+      // Pinned hardware footer (Küyen Design 1 style)
+      VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 7) {
+          OmarchyStatusLED(
+            color: (session.modelSupported ?? true) ? palette.accent : palette.danger,
+            pulsing: session.modelSupported ?? true
+          )
+          Text(sidebarHostName)
+            .font(OmarchyTheme.mono(10.5, .medium))
+            .foregroundStyle(palette.secondaryText)
+            .lineLimit(1)
+        }
+        Text(sidebarStorageLine)
+          .font(OmarchyTheme.mono(10))
+          .foregroundStyle(palette.mutedText)
+          .lineLimit(1)
+        Text(sidebarChannelLine)
+          .font(OmarchyTheme.mono(10))
+          .foregroundStyle(palette.mutedText)
+          .lineLimit(1)
+      }
+      .padding(.top, 10)
+      .padding(.horizontal, 8)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(palette.borderStrong)
+          .frame(height: 1)
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 14)
+    .frame(width: 192)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background(palette.deep)
+    .overlay(alignment: .trailing) {
+      Rectangle()
+        .fill(palette.borderStrong)
+        .frame(width: 1)
+    }
+  }
+
+  private var sidebarHostName: String {
+    guard let host else { return PlainLanguage.inspectingHeadline }
+    let parts = host.chipAndSpace.components(separatedBy: " · ")
+    return parts.first ?? host.chipAndSpace
+  }
+
+  private var sidebarStorageLine: String {
+    guard let host else { return "Apple Silicon SSD" }
+    let parts = host.chipAndSpace.components(separatedBy: " · ")
+    return parts.count > 1 ? parts[1] : "Apple Silicon SSD"
+  }
+
+  private var sidebarChannelLine: String {
+    let ch = channel.map { PlainLanguage.badge(for: $0).lowercased() } ?? "local"
+    return "macOS · \(ch)"
+  }
+
+  // MARK: Right Stage (TTFX Wordmark Hero + Step Content + Fixed Action Bar)
+
+  private var rightStage: some View {
+    VStack(spacing: 0) {
+      OmarchyWordmark(palette: palette, replayLabel: strings.replayLabel)
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          stageHeader
+          stageBody
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+      actionFooterBar
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(palette.window)
+  }
 
   @ViewBuilder
-  private var stage: some View {
+  private var stageHeader: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(strings.stepEyebrow(activeStepIndex + 1))
+        .font(OmarchyTheme.eyebrow)
+        .tracking(0.9)
+        .foregroundStyle(palette.accent)
+
+      switch session.phase {
+      case .inspecting:
+        Text(PlainLanguage.inspectingHeadline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+      case .welcome:
+        Text(strings.readyHeadline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+        Text(strings.readySubtitle)
+          .font(OmarchyTheme.body)
+          .foregroundStyle(palette.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
+      case .preparingPlan(let update), .planPrepared(_, let update):
+        Text(
+          update.stage == .downloading
+            ? PlainLanguage.downloadingPackagesTitle
+            : PlainLanguage.preparingStageTitle(update.stage)
+        )
+        .font(OmarchyTheme.title)
+        .foregroundStyle(palette.text)
+      case .planReview, .awaitingInstall:
+        Text(strings.splitHeadline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+        Text(strings.splitSubtitle)
+          .font(OmarchyTheme.body)
+          .foregroundStyle(palette.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
+      case .installing:
+        Text(strings.installingHeadline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+      case .awaitingRecovery:
+        Text(strings.recoveryHeadline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+      case .done(let completion):
+        Text(completion.headline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+      case .unsupported(let failure):
+        Text(failure.headline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+      case .existingInstallRefused:
+        Text(pendingRecoveryHandoff?.headline ?? PlainLanguage.existingInstallHeadline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.text)
+      case .failed(let failure):
+        Text(failure.headline)
+          .font(OmarchyTheme.title)
+          .foregroundStyle(palette.danger)
+      }
+    }
+  }
+
+  // MARK: Stage Body
+
+  @ViewBuilder
+  private var stageBody: some View {
     switch session.phase {
     case .inspecting:
       statusPanel(title: PlainLanguage.inspectingSubheadline)
@@ -187,12 +491,7 @@ struct OnePageInstallerView: View {
       )
 
     case .welcome:
-      Text(PlainLanguage.checkSubheadline)
-        .font(OmarchyTheme.body)
-        .foregroundStyle(OmarchyTheme.secondaryText)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 6)
+      welcomeCards
 
     case .existingInstallRefused:
       if let handoff = pendingRecoveryHandoff {
@@ -202,13 +501,15 @@ struct OnePageInstallerView: View {
       }
 
     case .preparingPlan(let update), .planPrepared(_, let update):
-      DownloadPanel(update: update)
+      PreparingBlockPanel(update: update, palette: palette)
 
     case .planReview(let plan, let acknowledged):
       DiskSplitPanel(
         plan: plan,
         editable: plan.isResizable,
         isBusy: session.isBusy,
+        palette: palette,
+        strings: strings,
         onSizeChosen: { bytes in
           chosenOmarchyBytes = bytes
           session.setAcknowledged(false)
@@ -217,37 +518,35 @@ struct OnePageInstallerView: View {
         onEditingChange: { session.setSizeEditing($0) }
       )
       .id(session.planRevision)
-      PrefetchStrip(
-        state: session.prefetchState,
-        onRetry: session.canRetryPrefetch ? { session.retryPrefetch() } : nil
-      )
       if session.allowsEncryption {
-        encryptionNote
+        OmarchyInfoNote(glyph: "⚿", text: PlainLanguage.encryptionNote, palette: palette)
       } else {
-        plainInstallCaution
+        OmarchyInfoNote(
+          glyph: "!", text: "Private M3 test: Linux will be installed without disk encryption.",
+          caution: true, palette: palette)
       }
       if let notice = session.allocationNotice {
-        Text(notice).font(OmarchyTheme.body).foregroundStyle(OmarchyTheme.caution)
+        OmarchyInfoNote(glyph: "!", text: notice, caution: true, palette: palette)
       }
       acknowledgement(acknowledged, resizesMacOS: plan.fixedMacOSBytes == nil)
 
     case .awaitingInstall(let plan, let helper, _):
-      DiskSplitPanel(plan: plan, editable: false, isBusy: false, onSizeChosen: { _ in })
-      PrefetchStrip(
-        state: session.prefetchState,
-        onRetry: session.canRetryPrefetch ? { session.retryPrefetch() } : nil
-      )
+      DiskSplitPanel(
+        plan: plan, editable: false, isBusy: false, palette: palette, strings: strings,
+        onSizeChosen: { _ in })
       if session.allowsEncryption {
-        encryptionNote
+        OmarchyInfoNote(glyph: "⚿", text: PlainLanguage.encryptionNote, palette: palette)
       } else {
-        plainInstallCaution
+        OmarchyInfoNote(
+          glyph: "!", text: "Private M3 test: Linux will be installed without disk encryption.",
+          caution: true, palette: palette)
       }
       if !helper.isReady {
-        helperNote
+        OmarchyInfoNote(glyph: "!", text: PlainLanguage.helperNotInstalled, caution: true, palette: palette)
       }
 
     case .installing(let progress):
-      InstallPanel(progress: progress)
+      InstallPanel(progress: progress, palette: palette)
 
     case .awaitingRecovery(let handoff):
       recoveryPanel(handoff)
@@ -266,47 +565,146 @@ struct OnePageInstallerView: View {
     }
   }
 
-  // MARK: The one row of buttons
+  private var welcomeCards: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+      LazyVGrid(columns: columns, spacing: 8) {
+        statCard(
+          label: strings.machineLabel,
+          value: sidebarHostName,
+          sub: "Apple Silicon",
+          showLED: false
+        )
+        statCard(
+          label: strings.storageLabel,
+          value: sidebarStorageLine,
+          sub: "internal SSD",
+          showLED: false
+        )
+        statCard(
+          label: strings.supportLabel,
+          value: (session.modelSupported ?? true) ? strings.supportedValue : strings.blockedValue,
+          sub: "signed catalog",
+          showLED: true
+        )
+        statCard(
+          label: strings.channelLabel,
+          value: channel.map { PlainLanguage.badge(for: $0) } ?? "Local",
+          sub: "verified release",
+          showLED: false
+        )
+      }
+
+      OmarchyInfoNote(glyph: "i", text: strings.safeNoteBody, palette: palette)
+    }
+  }
+
+  private func statCard(label: String, value: String, sub: String, showLED: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(label)
+        .font(OmarchyTheme.mono(9.5, .medium))
+        .tracking(0.8)
+        .foregroundStyle(palette.mutedText)
+      HStack(spacing: 6) {
+        if showLED {
+          OmarchyStatusLED(
+            color: (session.modelSupported ?? true) ? palette.accent : palette.danger)
+        }
+        Text(value)
+          .font(.system(size: 13.5, weight: .semibold))
+          .foregroundStyle(palette.text)
+          .lineLimit(1)
+      }
+      Text(sub)
+        .font(OmarchyTheme.mono(10))
+        .foregroundStyle(palette.mutedText)
+        .lineLimit(1)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 10)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: 8).fill(palette.card))
+    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border, lineWidth: 1))
+  }
+
+  // MARK: Fixed Action Footer Bar
+
+  private var actionFooterBar: some View {
+    HStack(spacing: 10) {
+      leadingActionButton
+
+      Spacer(minLength: 8)
+
+      HStack(spacing: 6) {
+        OmarchyKeycap(label: "ESC", palette: palette)
+        OmarchyKeycap(label: "⏎", palette: palette)
+      }
+      .opacity(0.8)
+
+      primaryActionButtons
+    }
+    .padding(.horizontal, 20)
+    .padding(.vertical, 10)
+    .background(palette.deep)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(palette.border)
+        .frame(height: 1)
+    }
+  }
 
   @ViewBuilder
-  private var actions: some View {
+  private var leadingActionButton: some View {
+    switch session.phase {
+    case .awaitingInstall:
+      Button("Change size") { session.editPlan() }
+        .omarchySecondaryButton()
+        .disabled(!session.canEditPlan)
+    case .existingInstallRefused where pendingRecoveryHandoff != nil && session.recoveryAccountDeferred:
+      Button(PlainLanguage.cancel) {
+        shutdownFailure = nil
+        session.cancelRecoveryAccountSetup()
+      }
+      .omarchySecondaryButton()
+      .disabled(preparingShutdown)
+      .keyboardShortcut(.cancelAction)
+    case .failed where session.canInspect:
+      Button(strings.checkAgainAction) { Task { await recheck() } }
+        .omarchySecondaryButton()
+    default:
+      EmptyView()
+    }
+  }
+
+  @ViewBuilder
+  private var primaryActionButtons: some View {
     switch session.phase {
     case .inspecting, .preparingPlan, .planPrepared:
-      EmptyView()
+      ProgressView()
+        .controlSize(.small)
 
     case .unsupported:
-      Button(PlainLanguage.checkAgain) { Task { await recheck() } }
+      Button(strings.checkAgainAction) { Task { await recheck() } }
         .omarchySecondaryButton()
         .disabled(session.isBusy)
 
     case .welcome:
-      Button(PlainLanguage.checkContinue) { Task { await session.continueToPlan() } }
+      Button(strings.continueAction) { Task { await session.continueToPlan() } }
         .omarchyPrimaryButton()
         .disabled(session.isBusy)
         .keyboardShortcut(.defaultAction)
 
     case .existingInstallRefused:
       if pendingRecoveryHandoff != nil {
-        if session.recoveryAccountDeferred {
-          Button(PlainLanguage.cancel) {
-            shutdownFailure = nil
-            session.cancelRecoveryAccountSetup()
-          }
-          .omarchySecondaryButton()
-          .disabled(preparingShutdown)
-          .keyboardShortcut(.cancelAction)
-        }
         shutDownButton
       } else {
-        Button(PlainLanguage.closeInstaller) { NSApplication.shared.terminate(nil) }
+        Button(strings.closeAction) { NSApplication.shared.terminate(nil) }
           .omarchyPrimaryButton()
           .keyboardShortcut(.defaultAction)
       }
 
     case .planReview:
-      Button(PlainLanguage.planInstall) {
-        // Approve the exact plan and go straight to the password. If the
-        // helper is not ready the page stays here and says so.
+      Button(strings.installAction) {
         session.approve()
         if session.canStartInstallation {
           session.presentInstallCredentials()
@@ -317,10 +715,7 @@ struct OnePageInstallerView: View {
       .keyboardShortcut(.defaultAction)
 
     case .awaitingInstall:
-      Button("Change size") { session.editPlan() }
-        .omarchySecondaryButton()
-        .disabled(!session.canEditPlan)
-      Button(PlainLanguage.planInstall) { session.presentInstallCredentials() }
+      Button(strings.installAction) { session.presentInstallCredentials() }
         .omarchyPrimaryButton()
         .disabled(!session.canStartInstallation)
         .keyboardShortcut(.defaultAction)
@@ -328,20 +723,16 @@ struct OnePageInstallerView: View {
     case .installing:
       Text(PlainLanguage.installWarning)
         .font(OmarchyTheme.detail.weight(.medium))
-        .foregroundStyle(OmarchyTheme.accent)
+        .foregroundStyle(palette.accent)
 
     case .awaitingRecovery:
       shutDownButton
 
     case .done:
-      Button("Close") { NSApplication.shared.terminate(nil) }
+      Button(strings.closeAction) { NSApplication.shared.terminate(nil) }
         .omarchySecondaryButton()
 
     case .failed(let failure):
-      if session.canInspect {
-        Button("Check again") { Task { await recheck() } }
-          .omarchySecondaryButton()
-      }
       if failure.retryRecoveryAvailable {
         Button(PlainLanguage.retry) { showsRecoveryRetryConfirmation = true }
           .omarchyPrimaryButton()
@@ -365,15 +756,20 @@ struct OnePageInstallerView: View {
     }
   }
 
-  // MARK: Pieces
+  // MARK: Sub-panels
+
+  private func recheck() async {
+    await session.inspect()
+    await session.refreshChannelAvailability()
+  }
 
   private func statusPanel(title: String) -> some View {
     Panel {
       VStack(alignment: .leading, spacing: 12) {
         Text(title)
           .font(OmarchyTheme.heading)
-          .foregroundStyle(OmarchyTheme.secondaryText)
-        ProgressTrack(fraction: nil, height: 14)
+          .foregroundStyle(palette.secondaryText)
+        ProgressTrack(fraction: nil, height: 10)
       }
       .padding(.vertical, 4)
     }
@@ -384,28 +780,30 @@ struct OnePageInstallerView: View {
   ) -> some View {
     Panel {
       VStack(alignment: .leading, spacing: 8) {
-        Text(headline)
-          .font(OmarchyTheme.heading)
-          .foregroundStyle(isError ? OmarchyTheme.danger : OmarchyTheme.text)
         Text(detail)
           .font(OmarchyTheme.body)
-          .foregroundStyle(OmarchyTheme.secondaryText)
+          .foregroundStyle(palette.secondaryText)
           .fixedSize(horizontal: false, vertical: true)
         if let remedy {
           Text(remedy)
             .font(OmarchyTheme.body)
-            .foregroundStyle(OmarchyTheme.secondaryText)
+            .foregroundStyle(palette.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 2)
         }
         if let technical {
           DisclosureGroup("Technical details") {
-            TechnicalDetailText(text: technical)
-            Button("Copy error details") {
-              NSPasteboard.general.clearContents()
-              NSPasteboard.general.setString(technical, forType: .string)
+            VStack(alignment: .leading, spacing: 8) {
+              TechnicalDetailText(text: technical)
+              Button("Copy error details") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(technical, forType: .string)
+              }
+              .omarchySecondaryButton()
             }
-          }.padding(.top, 4)
+            .padding(.top, 6)
+          }
+          .padding(.top, 4)
         }
         if session.hasExecutionStarted {
           Text(
@@ -419,20 +817,23 @@ struct OnePageInstallerView: View {
             .font(OmarchyTheme.body)
           }
           DisclosureGroup("Last verified steps") {
-            if session.journal.feed.isEmpty {
-              Text(
-                "No completed disk step was confirmed. Disk changes may still have started."
-              )
+            VStack(alignment: .leading, spacing: 6) {
+              if session.journal.feed.isEmpty {
+                Text("No completed disk step was confirmed. Disk changes may still have started.")
+                  .omarchyHelpText()
+              }
+              Button("Copy installation record") {
+                let record = ([headline, detail, technical ?? ""] + session.journal.feed.map(\.text))
+                  .joined(separator: "\n")
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(record, forType: .string)
+              }
+              .omarchySecondaryButton()
+              ForEach(session.journal.feed) { line in
+                Text(line.text).font(OmarchyTheme.technical).textSelection(.enabled)
+              }
             }
-            Button("Copy installation record") {
-              let record = ([headline, detail, technical ?? ""] + session.journal.feed.map(\.text))
-                .joined(separator: "\n")
-              NSPasteboard.general.clearContents()
-              NSPasteboard.general.setString(record, forType: .string)
-            }
-            ForEach(session.journal.feed) { line in
-              Text(line.text).font(OmarchyTheme.technical).textSelection(.enabled)
-            }
+            .padding(.top, 6)
           }
         }
       }
@@ -442,15 +843,11 @@ struct OnePageInstallerView: View {
 
   private func existingInstallRefusedPanel() -> some View {
     Panel {
-      Text(PlainLanguage.existingInstallHeadline)
-        .font(OmarchyTheme.heading)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 2)
       Text(
         "If you’d like to remove Omarchy and return its space to macOS, select Installation → Remove Omarchy from the menu bar."
       )
       .font(OmarchyTheme.body)
-      .foregroundStyle(OmarchyTheme.secondaryText)
+      .foregroundStyle(palette.secondaryText)
       .fixedSize(horizontal: false, vertical: true)
       if session.recoveryAccountDeferred {
         Label(
@@ -465,91 +862,65 @@ struct OnePageInstallerView: View {
     }
   }
 
-  /// The tick and its text. Both are inert while a re-plan runs so a tick
-  /// cannot land between the drag and the new plan.
   private func acknowledgement(_ acknowledged: Bool, resizesMacOS: Bool) -> some View {
     let text = PlainLanguage.planAcknowledgement(resizesMacOS: resizesMacOS)
-    return HStack(alignment: .center, spacing: 12) {
-      Toggle(
-        "",
-        isOn: Binding(get: { acknowledged }, set: { session.setAcknowledged($0) })
-      )
-      .labelsHidden()
-      .toggleStyle(.checkbox)
-      .controlSize(.large)
-      .tint(OmarchyTheme.accent)
-      .accessibilityLabel(text)
-      Text(text)
-        .font(OmarchyTheme.heading)
-        .foregroundStyle(OmarchyTheme.accent)
-        .fixedSize(horizontal: false, vertical: true)
-        .onTapGesture { session.setAcknowledged(!acknowledged) }
-      Spacer(minLength: 0)
-    }
-    .disabled(session.isBusy || session.isEditingSize)
-    .padding(.horizontal, 4)
-    .padding(.top, 4)
-  }
+    return Button {
+      session.setAcknowledged(!acknowledged)
+    } label: {
+      HStack(alignment: .top, spacing: 10) {
+        ZStack {
+          RoundedRectangle(cornerRadius: 4)
+            .fill(acknowledged ? palette.accent : palette.fieldBackground)
+            .overlay(
+              RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(acknowledged ? palette.accent : palette.borderStrong, lineWidth: 1)
+            )
+          if acknowledged {
+            Image(systemName: "checkmark")
+              .font(.system(size: 10, weight: .bold))
+              .foregroundStyle(palette.accentText)
+          }
+        }
+        .frame(width: 17, height: 17)
+        .padding(.top, 1)
 
-  /// Every build but the private plain-install test encrypts the Omarchy
-  /// disk. There is nothing to choose, only the password to keep safe.
-  private var encryptionNote: some View {
-    Text(PlainLanguage.encryptionNote)
-      .omarchyHelpText()
+        Text(text)
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(acknowledged ? palette.text : palette.secondaryText)
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+      }
       .padding(.horizontal, 4)
-  }
-
-  /// The private plain-install test build never encrypts; every other build
-  /// always does, so there is nothing to choose.
-  private var plainInstallCaution: some View {
-    Text("Private M3 test: Linux will be installed without disk encryption.")
-      .font(OmarchyTheme.body).foregroundStyle(OmarchyTheme.caution)
-  }
-
-  private var helperNote: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "lock.shield")
-        .foregroundStyle(OmarchyTheme.caution)
-      Text(PlainLanguage.helperNotInstalled)
-        .omarchyHelpText()
-      Spacer(minLength: 0)
+      .padding(.vertical, 4)
+      .contentShape(Rectangle())
     }
-    .padding(.horizontal, 4)
+    .buttonStyle(.plain)
+    .disabled(session.isBusy || session.isEditingSize)
+    .accessibilityLabel(text)
+    .accessibilityAddTraits(acknowledged ? [.isButton, .isSelected] : .isButton)
   }
 
   private func recoveryPanel(_ handoff: HandoffDisplay) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text(handoff.headline)
-        .font(OmarchyTheme.heading)
-        .padding(.bottom, 4)
       if let warning = handoff.warning {
-        Text(warning)
-          .font(OmarchyTheme.body)
-          .foregroundStyle(OmarchyTheme.caution)
-          .fixedSize(horizontal: false, vertical: true)
+        OmarchyInfoNote(glyph: "!", text: warning, caution: true, palette: palette)
       }
       ForEach(handoff.steps) { step in
         RecoveryStepRow(step: step)
       }
       if let message = shutdownFailure ?? session.shutdownMessage {
-        Text(message).font(OmarchyTheme.body).foregroundStyle(OmarchyTheme.caution)
+        OmarchyInfoNote(glyph: "!", text: message, caution: true, palette: palette)
       }
     }
   }
 
-  /// Shuts down straight away: the steps above already say to save work
-  /// first, and macOS still asks about unsaved documents. With no
-  /// confirmation left, Return doesn't press it; only a click does.
   private var shutDownButton: some View {
-    Button(PlainLanguage.recoveryShutDown) { shutDown() }
+    Button("⏻  \(strings.shutDownAction)") { shutDown() }
       .omarchyPrimaryButton()
       .disabled(preparingShutdown)
   }
 
-  /// The Recovery steps for an installation that finished but has not been
-  /// through Recovery yet, found when the installer is opened again. One that
-  /// skipped only the optional recovery account is installed, so it shows its
-  /// steps only when the person asks to set that account up.
   private var pendingRecoveryHandoff: HandoffDisplay? {
     guard let target = session.recoveryAccount?.target else { return nil }
     let guide = session.powerButtonGuide
@@ -578,8 +949,6 @@ struct OnePageInstallerView: View {
       warning: "Don’t restart normally yet: unfinished setup can cause a boot loop.")
   }
 
-  /// A live installation prepares the native Recovery handoff before asking
-  /// macOS to shut down; the simulation only plays the shutdown.
   private func shutDown() {
     shutdownFailure = nil
     guard !session.isSimulation else {
@@ -607,13 +976,13 @@ struct OnePageInstallerView: View {
           Image(systemName: "checkmark.circle.fill")
             .font(OmarchyTheme.heading)
             .imageScale(.large)
-            .foregroundStyle(OmarchyTheme.accent)
+            .foregroundStyle(palette.accent)
           Text(completion.headline)
             .font(OmarchyTheme.heading)
         }
         Text(completion.subheadline)
           .font(OmarchyTheme.body)
-          .foregroundStyle(OmarchyTheme.secondaryText)
+          .foregroundStyle(palette.secondaryText)
           .fixedSize(horizontal: false, vertical: true)
         FactGrid(rows: completion.verified, labelWidth: 118)
           .padding(.top, 6)
@@ -653,8 +1022,7 @@ struct OnePageInstallerView: View {
     case .inspecting:
       host = nil
       chosenOmarchyBytes = nil
-    case .planReview(let plan, _) where chosenOmarchyBytes != nil:
-      // The engine may round a chosen size; name the size it planned.
+    case .planReview(let plan, _):
       chosenOmarchyBytes = plan.omarchyBytes
     case .awaitingInstall(let plan, _, _):
       chosenOmarchyBytes = plan.omarchyBytes
@@ -664,77 +1032,11 @@ struct OnePageInstallerView: View {
   }
 }
 
-// MARK: - Prefetch strip
+// MARK: - Preparing block panel
 
-private struct PrefetchStrip: View {
-  let state: PayloadPrefetchState
-  var onRetry: (() -> Void)?
-
-  var body: some View {
-    if showsStrip {
-      Panel {
-        VStack(alignment: .leading, spacing: 8) {
-          HStack {
-            Text(PlainLanguage.prefetchTitle(for: state))
-              .font(OmarchyTheme.heading)
-            Spacer(minLength: 8)
-            if let accessory {
-              Text(accessory)
-                .font(OmarchyTheme.detail)
-                .foregroundStyle(OmarchyTheme.secondaryText)
-            }
-          }
-          if case .failed(let reason) = state {
-            Text(reason)
-              .omarchyHelpText()
-              .textSelection(.enabled)
-            if let onRetry {
-              Button(PlainLanguage.prefetchRetry, action: onRetry)
-            }
-          } else {
-            ProgressTrack(fraction: fraction, height: 10)
-          }
-        }
-        .padding(.vertical, 2)
-      }
-    }
-  }
-
-  private var showsStrip: Bool {
-    switch state {
-    case .verified, .idle: false
-    default: true
-    }
-  }
-
-  private var fraction: Double? {
-    switch state {
-    case .downloading(let completed, let total), .paused(let completed, let total):
-      total > 0 ? Double(completed) / Double(total) : nil
-    case .verifying:
-      1
-    default:
-      nil
-    }
-  }
-
-  private var accessory: String? {
-    switch state {
-    case .downloading(let completed, let total), .paused(let completed, let total):
-      total > 0 && completed < total
-        ? "\(PlainLanguage.bytes(completed)) of \(PlainLanguage.bytes(total))" : nil
-    default:
-      nil
-    }
-  }
-}
-
-// MARK: - The download bar
-
-/// One bar for the OS package download; later stages (engine checks,
-/// planning) keep the last position instead of resetting.
-private struct DownloadPanel: View {
+private struct PreparingBlockPanel: View {
   let update: AssetProgressUpdate
+  let palette: OmarchyPalette
 
   @State private var lastCompleted: UInt64 = 0
   @State private var lastTotal: UInt64 = 0
@@ -745,18 +1047,23 @@ private struct DownloadPanel: View {
 
   var body: some View {
     Panel {
-      VStack(alignment: .leading, spacing: 12) {
-        HStack(alignment: .firstTextBaseline) {
-          Text(title)
+      VStack(alignment: .leading, spacing: 10) {
+        HStack {
+          Text(PlainLanguage.preparingStageTitle(update.stage))
             .font(OmarchyTheme.heading)
+            .foregroundStyle(palette.text)
           Spacer(minLength: 8)
           if let accessory {
             Text(accessory)
-              .font(OmarchyTheme.detail)
-              .foregroundStyle(OmarchyTheme.secondaryText)
+              .font(OmarchyTheme.mono(10.5))
+              .foregroundStyle(palette.mutedText)
           }
         }
-        ProgressTrack(fraction: fraction, height: 18)
+        OmarchyBlockProgressTrack(
+          fraction: fraction,
+          blockCount: 36,
+          palette: palette
+        )
       }
       .padding(.vertical, 4)
     }
@@ -768,19 +1075,11 @@ private struct DownloadPanel: View {
     }
   }
 
-  private var title: String {
-    update.stage == .downloading
-      ? PlainLanguage.downloadingPackagesTitle
-      : PlainLanguage.preparingStageTitle(update.stage)
-  }
-
   private var fraction: Double? {
     if update.stage == .downloading, let package, package.totalBytes > 0 {
       return Double(package.bytesCompleted) / Double(package.totalBytes)
     }
-    guard lastTotal > 0 else {
-      return nil
-    }
+    guard lastTotal > 0 else { return 0.35 }
     return Double(lastCompleted) / Double(lastTotal)
   }
 
@@ -790,19 +1089,18 @@ private struct DownloadPanel: View {
     else {
       return nil
     }
-    return
-      "\(PlainLanguage.bytes(package.bytesCompleted)) of \(PlainLanguage.bytes(package.totalBytes))"
+    return "\(PlainLanguage.bytes(package.bytesCompleted)) / \(PlainLanguage.bytes(package.totalBytes))"
   }
 }
 
 // MARK: - The disk split
 
-/// The disk bar with the draggable divider. Letting go on a new whole-GB
-/// size re-plans; the chosen size stays on screen until the new plan lands.
 private struct DiskSplitPanel: View {
   let plan: PlanDisplay
   let editable: Bool
   let isBusy: Bool
+  let palette: OmarchyPalette
+  let strings: InstallerStrings
   let onSizeChosen: (UInt64) -> Void
   var onEditingChange: (Bool) -> Void = { _ in }
 
@@ -811,18 +1109,91 @@ private struct DiskSplitPanel: View {
   @FocusState private var sizeFocused: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
       Panel {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .firstTextBaseline) {
-            Text(plan.fixedMacOSBytes == nil ? "macOS" : "macOS + free space")
-              .font(OmarchyTheme.heading)
-              .foregroundStyle(OmarchyTheme.accent)
-            Spacer(minLength: 8)
-            Text("Omarchy")
-              .font(OmarchyTheme.heading)
-              .foregroundStyle(OmarchyTheme.accent)
+        VStack(alignment: .leading, spacing: 12) {
+          HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(strings.spaceForOmarchy.uppercased())
+                .font(OmarchyTheme.mono(9.5, .medium))
+                .tracking(0.8)
+                .foregroundStyle(palette.mutedText)
+              if editable {
+                HStack(spacing: 6) {
+                  TextField(
+                    "Size",
+                    text: Binding(
+                      get: {
+                        sizeInput.isEditing ? sizeInput.text : sizeInput.display(displayedOmarchyBytes)
+                      },
+                      set: { value in
+                        beginSizeEdit()
+                        sizeInput.text = value
+                      }
+                    )
+                  )
+                  .textFieldStyle(.plain)
+                  .font(OmarchyTheme.mono(22, .semibold))
+                  .foregroundStyle(palette.accent)
+                  .frame(width: 64)
+                  .focused($sizeFocused)
+                  .onTapGesture {
+                    beginSizeEdit()
+                    sizeFocused = true
+                  }
+                  .accessibilityLabel("Omarchy size in gigabytes")
+                  .onSubmit(applySize)
+                  .onExitCommand(perform: cancelSize)
+                  .overlay(alignment: .bottom) {
+                    Rectangle()
+                      .fill(sizeFocused ? palette.accent : palette.borderStrong)
+                      .frame(height: 1)
+                  }
+
+                  Text("GB")
+                    .font(OmarchyTheme.mono(12, .medium))
+                    .foregroundStyle(palette.mutedText)
+
+                  if sizeInput.isEditing {
+                    Button(action: applySize) {
+                      Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(SizeEditButtonStyle(tint: palette.accent))
+                    .accessibilityLabel("Apply size")
+                    .disabled(sizeInput.requestedBytes == nil)
+
+                    Button(action: cancelSize) {
+                      Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(SizeEditButtonStyle(tint: palette.danger))
+                    .accessibilityLabel("Cancel size edit")
+                  }
+                }
+                .disabled(isBusy)
+              } else {
+                Text(PlainLanguage.bytes(displayedOmarchyBytes))
+                  .font(OmarchyTheme.mono(22, .semibold))
+                  .foregroundStyle(palette.accent)
+              }
+            }
+
+            Spacer(minLength: 12)
+
+            VStack(alignment: .trailing, spacing: 2) {
+              Text(strings.macOSKeeps.uppercased())
+                .font(OmarchyTheme.mono(9.5, .medium))
+                .tracking(0.8)
+                .foregroundStyle(palette.mutedText)
+              Text(PlainLanguage.bytes(plan.macOSBytes(for: displayedOmarchyBytes)))
+                .font(OmarchyTheme.mono(15, .semibold))
+                .foregroundStyle(palette.text)
+            }
           }
+
           DiskBar(
             macOSBytes: plan.macOSBytes(for: displayedOmarchyBytes),
             omarchyBytes: displayedOmarchyBytes,
@@ -833,84 +1204,33 @@ private struct DiskSplitPanel: View {
             isFrozen: isBusy || sizeInput.isEditing
           )
           .transaction { $0.animation = nil }
-          if editable {
-            VStack(alignment: .leading, spacing: 6) {
-              HStack(spacing: 8) {
-                Text("Space for Omarchy").font(OmarchyTheme.body)
-                TextField(
-                  "Size",
-                  text: Binding(
-                    get: {
-                      sizeInput.isEditing ? sizeInput.text : sizeInput.display(plan.omarchyBytes)
-                    },
-                    set: { value in
-                      beginSizeEdit()
-                      sizeInput.text = value
-                    }
-                  )
-                )
-                .textFieldStyle(.roundedBorder)
-                .font(OmarchyTheme.control)
-                .frame(width: 62, height: 28)
-                .focused($sizeFocused)
-                .onTapGesture {
-                  beginSizeEdit()
-                  sizeFocused = true
-                }
-                .accessibilityLabel("Omarchy size in gigabytes")
-                .onSubmit(applySize)
-                .onExitCommand(perform: cancelSize)
-                Text("GB").font(OmarchyTheme.detail)
-                if sizeInput.isEditing {
-                  Button(action: applySize) {
-                    Image(systemName: "checkmark")
-                      .font(OmarchyTheme.control)
-                      .frame(width: 28, height: 28)
-                  }
-                  .buttonStyle(SizeEditButtonStyle(tint: OmarchyTheme.success))
-                  .accessibilityLabel("Apply size")
-                  .help("Apply size (Return)")
-                  .disabled(sizeInput.requestedBytes == nil)
-                  Button(action: cancelSize) {
-                    Image(systemName: "xmark")
-                      .font(OmarchyTheme.control)
-                      .frame(width: 28, height: 28)
-                  }
-                  .buttonStyle(SizeEditButtonStyle(tint: OmarchyTheme.danger))
-                  .accessibilityLabel("Cancel size edit")
-                  .help("Cancel size edit (Escape)")
-                }
-                Spacer(minLength: 0)
-              }
-              if let message = sizeInput.validationMessage {
-                Text(message).font(OmarchyTheme.detail).foregroundStyle(OmarchyTheme.danger)
-              }
-            }
-            .disabled(isBusy)
 
+          if let message = sizeInput.validationMessage {
+            Text(message).font(OmarchyTheme.detail).foregroundStyle(palette.danger)
           }
+
           if plan.fixedMacOSBytes != nil {
             Text(
               "\(PlainLanguage.bytes(plan.unallocatedBytes(for: displayedOmarchyBytes))) remains unallocated. macOS keeps its current size."
             )
             .omarchyHelpText()
           }
+
           if isBusy {
-            // A released divider re-plans through the engine, which takes a
-            // moment; say so instead of leaving the bar and the tick inert.
             HStack(spacing: 8) {
               ProgressView()
                 .controlSize(.small)
               Text(PlainLanguage.replanning)
                 .font(OmarchyTheme.detail)
-                .foregroundStyle(OmarchyTheme.secondaryText)
+                .foregroundStyle(palette.secondaryText)
             }
           }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
       }
+
       ForEach(plan.spaceCautions(for: displayedOmarchyBytes), id: \.self) { caution in
-        Text(caution).font(OmarchyTheme.body).foregroundStyle(OmarchyTheme.caution)
+        OmarchyInfoNote(glyph: "!", text: caution, caution: true, palette: palette)
       }
     }
     .onChange(of: plan.omarchyBytes) { _, _ in
@@ -963,35 +1283,55 @@ private struct DiskSplitPanel: View {
   }
 }
 
-// MARK: - The install bar
+// MARK: - The install panel (36-block Omarchy progress + live journal)
 
-/// The current phase, one estimated bar and the time left. Verified activity
-/// stays one click away.
 private struct InstallPanel: View {
   let progress: InstallProgressDisplay
+  let palette: OmarchyPalette
   @State private var estimate = InstallationProgressEstimate(
     expectedSeconds: InstallationTimingHistory.expectedSeconds)
 
   var body: some View {
     Panel {
       VStack(alignment: .leading, spacing: 12) {
-        Text(progress.phaseTitle)
-          .font(OmarchyTheme.heading)
-          .lineLimit(1)
-          .truncationMode(.tail)
         TimelineView(.periodic(from: progress.startedAt, by: 1)) { context in
           let elapsed = max(0, context.date.timeIntervalSince(progress.startedAt))
-          VStack(alignment: .leading, spacing: 6) {
-            ProgressTrack(fraction: estimate.fraction, height: 18)
-            Group {
+          let percent = Int((min(1, max(0, estimate.fraction)) * 100).rounded())
+          VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+              Text("\(percent)")
+                .font(OmarchyTheme.mono(30, .semibold))
+                .monospacedDigit()
+                .foregroundStyle(palette.text)
+              Text("%")
+                .font(OmarchyTheme.mono(13, .medium))
+                .foregroundStyle(palette.mutedText)
+                .padding(.leading, -6)
+
               if let minutes = estimate.remainingMinutes(elapsed: elapsed) {
-                Text("About \(minutes) min remaining")
+                Text("ETA ≈ \(minutes) min")
+                  .font(OmarchyTheme.mono(11))
+                  .foregroundStyle(palette.secondaryText)
               } else {
                 Text("Taking longer than estimated")
+                  .font(OmarchyTheme.mono(11))
+                  .foregroundStyle(palette.secondaryText)
               }
+
+              Spacer(minLength: 8)
+
+              Text(progress.phaseTitle)
+                .font(OmarchyTheme.mono(11))
+                .foregroundStyle(palette.mutedText)
+                .lineLimit(1)
+                .truncationMode(.tail)
             }
-            .font(OmarchyTheme.detail)
-            .foregroundStyle(OmarchyTheme.secondaryText)
+
+            OmarchyBlockProgressTrack(
+              fraction: estimate.fraction,
+              blockCount: 36,
+              palette: palette
+            )
           }
           .onChange(of: context.date, initial: true) { _, date in
             estimate.update(
@@ -999,14 +1339,30 @@ private struct InstallPanel: View {
               completedStages: progress.stageFractions.filter { $0 >= 1 }.count)
           }
         }
-        DisclosureGroup("View activity") {
-          ForEach(progress.feed) { line in
-            Text(line.text).font(OmarchyTheme.technical).textSelection(.enabled)
+
+        DisclosureGroup("Terminal journal (\(progress.feed.count) lines)") {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+              ForEach(progress.feed) { line in
+                Text(line.text)
+                  .font(OmarchyTheme.technical)
+                  .foregroundStyle(palette.secondaryText)
+                  .textSelection(.enabled)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+            .padding(8)
           }
+          .frame(maxHeight: 110)
+          .background(RoundedRectangle(cornerRadius: 6).fill(palette.fieldBackground))
+          .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1))
+          .padding(.top, 4)
         }
+        .font(OmarchyTheme.mono(11, .medium))
+        .foregroundStyle(palette.mutedText)
+
         if progress.degraded {
-          Text(PlainLanguage.installDegraded)
-            .omarchyHelpText()
+          OmarchyInfoNote(glyph: "!", text: PlainLanguage.installDegraded, caution: true, palette: palette)
         }
       }
       .padding(.vertical, 4)
@@ -1014,7 +1370,6 @@ private struct InstallPanel: View {
   }
 }
 
-/// Quiet, keyboard-sized actions that share the editor's terminal palette.
 private struct SizeEditButtonStyle: ButtonStyle {
   let tint: Color
   @Environment(\.isEnabled) private var isEnabled
@@ -1033,26 +1388,19 @@ private struct SizeEditButtonStyle: ButtonStyle {
       configuration.label
         .foregroundStyle(isEnabled ? tint : OmarchyTheme.secondaryText.opacity(0.4))
         .background(
-          RoundedRectangle(cornerRadius: 4)
+          RoundedRectangle(cornerRadius: 5)
             .fill(
               tint.opacity(
-                isEnabled && configuration.isPressed ? 0.20 : isEnabled && isHovered ? 0.10 : 0))
+                isEnabled && configuration.isPressed ? 0.22 : isEnabled && isHovered ? 0.12 : 0))
         )
         .overlay(
-          RoundedRectangle(cornerRadius: 4)
+          RoundedRectangle(cornerRadius: 5)
             .strokeBorder(
-              isEnabled && isHovered ? tint.opacity(0.35) : OmarchyTheme.separator.opacity(0.5),
+              isEnabled && isHovered ? tint.opacity(0.45) : OmarchyTheme.separator.opacity(0.5),
               lineWidth: 1)
         )
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
     }
-  }
-}
-
-private struct InstallerContentHeight: PreferenceKey {
-  static let defaultValue: CGFloat = 0
-  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-    value = max(value, nextValue())
   }
 }
