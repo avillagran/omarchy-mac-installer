@@ -272,6 +272,10 @@ struct DiskBar: View {
   let macOSBytes: UInt64
   let omarchyBytes: UInt64
   var unallocatedBytes: UInt64 = 0
+  /// Fixed bytes already used/reserved by macOS on disk. Rendered at its exact
+  /// physical proportion of total disk capacity so it stays constant while
+  /// dragging the partition divider.
+  var macOSUsedBytes: UInt64?
   var macOSSpaceCaution: String?
   var onAdjustOmarchyFraction: ((Double) -> Void)?
   var onCommitOmarchyFraction: ((Double) -> Void)?
@@ -283,29 +287,56 @@ struct DiskBar: View {
       let width = geometry.size.width
       let omarchyWidth = width * Double(omarchyBytes) / total
       let macWidth = max(0, width - omarchyWidth)
+      let macCapacityBytes = macOSBytes + unallocatedBytes
+      let clampedUsedBytes = min(macOSUsedBytes ?? macCapacityBytes, macCapacityBytes)
+      let usedWidth = min(macWidth, width * Double(clampedUsedBytes) / total)
+      let freeWidth = max(0, macWidth - usedWidth)
       ZStack(alignment: .leading) {
         HStack(spacing: 0) {
           ZStack {
             if macOSSpaceCaution != nil {
-              OmarchyTheme.caution
-            } else {
-              ZStack(alignment: .trailing) {
+              HStack(spacing: 0) {
                 OmarchyTheme.surface2
-                HatchedOverlay(stroke: OmarchyTheme.separator.opacity(0.55))
-                  .frame(width: max(0, macWidth * 0.42))
+                  .frame(width: usedWidth)
+                OmarchyTheme.caution
+                  .frame(width: freeWidth)
+              }
+            } else {
+              HStack(spacing: 0) {
+                OmarchyTheme.surface2
+                  .frame(width: usedWidth)
+                ZStack {
+                  OmarchyTheme.deep
+                  HatchedOverlay(stroke: OmarchyTheme.separator.opacity(0.6))
+                }
+                .overlay(alignment: .leading) {
+                  if usedWidth > 2 && freeWidth > 2 {
+                    Rectangle()
+                      .fill(OmarchyTheme.separator.opacity(0.65))
+                      .frame(width: 1)
+                  }
+                }
+                .frame(width: freeWidth)
               }
             }
-            Text(PlainLanguage.bytes(macOSBytes + unallocatedBytes))
+            Text(PlainLanguage.bytes(macCapacityBytes))
               .accessibilityLabel(
                 (unallocatedBytes > 0 ? "macOS and free space " : "macOS ")
-                  + PlainLanguage.bytes(macOSBytes + unallocatedBytes)
+                  + PlainLanguage.bytes(macCapacityBytes)
               )
               .font(OmarchyTheme.mono(10.5, .medium))
               .foregroundStyle(
-                macOSSpaceCaution == nil ? OmarchyTheme.secondaryText : OmarchyTheme.accentText
+                macOSSpaceCaution == nil ? OmarchyTheme.text : OmarchyTheme.accentText
+              )
+              .padding(.horizontal, 6)
+              .padding(.vertical, 2)
+              .background(
+                Capsule()
+                  .fill(
+                    (macOSSpaceCaution == nil ? OmarchyTheme.deep : OmarchyTheme.caution)
+                      .opacity(0.78))
               )
               .lineLimit(1)
-              .padding(.horizontal, 6)
           }
           .frame(width: macWidth)
 
@@ -334,6 +365,7 @@ struct DiskBar: View {
         }
       }
       .contentShape(Rectangle())
+      .pointerStyle(onAdjustOmarchyFraction != nil && !isFrozen ? .columnResize : .default)
       .gesture(
         DragGesture(minimumDistance: 0)
           .onChanged { value in

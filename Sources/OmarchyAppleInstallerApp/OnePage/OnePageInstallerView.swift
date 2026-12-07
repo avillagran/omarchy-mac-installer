@@ -1218,6 +1218,7 @@ private struct DiskSplitPanel: View {
             macOSBytes: plan.macOSBytes(for: displayedOmarchyBytes),
             omarchyBytes: displayedOmarchyBytes,
             unallocatedBytes: plan.unallocatedBytes(for: displayedOmarchyBytes),
+            macOSUsedBytes: macOSUsedBytes,
             macOSSpaceCaution: plan.macOSSpaceCaution(for: displayedOmarchyBytes),
             onAdjustOmarchyFraction: editable ? { adjust($0) } : nil,
             onCommitOmarchyFraction: editable ? { commit($0) } : nil,
@@ -1256,6 +1257,16 @@ private struct DiskSplitPanel: View {
     .onChange(of: plan.omarchyBytes) { _, _ in
       exploredOmarchyGB = nil
     }
+  }
+
+  private var macOSUsedBytes: UInt64 {
+    if let fixed = plan.fixedMacOSBytes {
+      return fixed
+    }
+    if let free = plan.macOSFreeBeforeAllocationBytes {
+      return plan.diskTotalBytes - min(plan.diskTotalBytes, free)
+    }
+    return plan.diskTotalBytes - min(plan.diskTotalBytes, plan.maximumBytes)
   }
 
   private var displayedOmarchyBytes: UInt64 {
