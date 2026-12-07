@@ -152,7 +152,8 @@ struct OmarchyAppleInstallerApp: App {
               window.standardWindowButton(.closeButton)?.isEnabled = !busy
             }
           }, onClose: { showsRemoval = false }, onRequiresReview: { removalNeedsReview = true },
-          simulationScenario: previewRemovalScenario)
+          simulationScenario: previewRemovalScenario
+        )
         .preferredColorScheme(themeStore.selected.colorScheme)
       }
       .preferredColorScheme(themeStore.selected.colorScheme)
