@@ -137,6 +137,7 @@ struct OnePageInstallerView: View {
         .font(.system(size: 12.5, weight: .semibold))
         .foregroundStyle(palette.secondaryText)
         .lineLimit(1)
+        .allowsHitTesting(false)
 
       Spacer(minLength: 8)
 
@@ -209,11 +210,17 @@ struct OnePageInstallerView: View {
 
       if let channel {
         StatusBadge(text: PlainLanguage.badge(for: channel), kind: .caution)
+          .allowsHitTesting(false)
       }
     }
     .padding(.horizontal, 12)
     .frame(height: 38)
-    .background(palette.deep)
+    .background {
+      ZStack {
+        palette.deep
+        WindowTitleBarDragArea()
+      }
+    }
     .overlay(alignment: .bottom) {
       Rectangle()
         .fill(palette.border)

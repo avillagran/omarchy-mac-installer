@@ -43,7 +43,7 @@ struct InstallerWindowPlacer: NSViewRepresentable {
       window.titleVisibility = .hidden
       window.titlebarAppearsTransparent = true
       window.styleMask.insert(.fullSizeContentView)
-      window.isMovableByWindowBackground = true
+      window.isMovableByWindowBackground = false
       guard !window.isVisible else { return }
       // The first update comes after SwiftUI centres the window, before it is
       // ordered on screen, so the move never shows.
@@ -68,6 +68,29 @@ struct InstallerWindowPlacer: NSViewRepresentable {
     private func stopObserving() {
       if let observer { NotificationCenter.default.removeObserver(observer) }
       observer = nil
+    }
+  }
+}
+
+/// Enables native window dragging strictly within the custom title bar region
+/// so interactive controls in the window body (such as the disk partition
+/// slider) receive drag gestures uninterrupted.
+struct WindowTitleBarDragArea: NSViewRepresentable {
+  func makeNSView(context: Context) -> DragView {
+    DragView()
+  }
+
+  func updateNSView(_ nsView: DragView, context: Context) {}
+
+  final class DragView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+      if event.clickCount == 2 {
+        window?.performZoom(nil)
+      } else {
+        window?.performDrag(with: event)
+      }
     }
   }
 }
