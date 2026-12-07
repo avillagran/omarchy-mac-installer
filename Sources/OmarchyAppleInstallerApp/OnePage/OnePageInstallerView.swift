@@ -451,7 +451,7 @@ struct OnePageInstallerView: View {
           .foregroundStyle(palette.secondaryText)
           .fixedSize(horizontal: false, vertical: true)
       case .preparingPlan(let update), .planPrepared(_, let update):
-        let displayStage: AssetPreparationStage =
+        let displayStage: AssetProgressUpdate.Stage =
           update.stage == .downloading ? .inspectingEngine : update.stage
         Text(PlainLanguage.preparingStageTitle(displayStage))
           .font(OmarchyTheme.title)
@@ -1091,7 +1091,7 @@ private struct PreparingBlockPanel: View {
   let update: AssetProgressUpdate
   let palette: OmarchyPalette
 
-  private var displayStage: AssetPreparationStage {
+  private var displayStage: AssetProgressUpdate.Stage {
     update.stage == .downloading ? .inspectingEngine : update.stage
   }
 
