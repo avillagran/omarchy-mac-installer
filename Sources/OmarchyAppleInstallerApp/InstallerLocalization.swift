@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OmarchyInstallerUXCore
 import SwiftUI
 
 /// Live real-time language selection supporting Latin, CJK, Hangul, Cyrillic,
@@ -88,7 +89,7 @@ struct InstallerStrings: Sendable {
 
   var windowTitle: String {
     pick(
-      en: "Omarchy Installer", es: "Instalador de Omarchy", de: "Omarchy-Installer",
+      en: PlainLanguage.windowTitle, es: "Instalador de Omarchy", de: "Omarchy-Installer",
       fr: "Installateur Omarchy", pt: "Instalador Omarchy", da: "Omarchy-installer",
       ja: "Omarchy インストーラー", ko: "Omarchy 설치 프로그램", zh: "Omarchy 安装器",
       ru: "Установщик Omarchy", ar: "مثبّت Omarchy")
