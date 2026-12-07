@@ -168,7 +168,9 @@ struct OmarchyWordmark: View {
     let ramp = palette.fieldRamp
     let padX = 3
     let padY = 2
-    let cell = max(2.0, min(size.width / Double(Self.columns + padX * 2), size.height / Double(Self.rows + padY * 2)))
+    let cell = max(
+      2.0,
+      min(size.width / Double(Self.columns + padX * 2), size.height / Double(Self.rows + padY * 2)))
     let totalCols = max(Self.columns, Int(size.width / cell))
     let totalRows = Self.rows + padY * 2
     let originCol = (totalCols - Self.columns) / 2

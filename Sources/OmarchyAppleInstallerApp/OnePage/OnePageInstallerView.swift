@@ -155,7 +155,10 @@ struct OnePageInstallerView: View {
               )
               .overlay(
                 Circle()
-                  .strokeBorder(active ? palette.text : palette.borderStrong.opacity(0.6), lineWidth: active ? 1.5 : 0.75)
+                  .strokeBorder(
+                    active ? palette.text : palette.borderStrong.opacity(0.6),
+                    lineWidth: active ? 1.5 : 0.75
+                  )
                   .padding(active ? -3 : 0)
               )
           }
@@ -242,7 +245,8 @@ struct OnePageInstallerView: View {
 
   private var activeStepIndex: Int {
     switch session.phase {
-    case .inspecting, .welcome, .unsupported, .existingInstallRefused, .preparingPlan, .planPrepared:
+    case .inspecting, .welcome, .unsupported, .existingInstallRefused, .preparingPlan,
+      .planPrepared:
       return 0
     case .planReview:
       return 1
@@ -542,7 +546,8 @@ struct OnePageInstallerView: View {
           caution: true, palette: palette)
       }
       if !helper.isReady {
-        OmarchyInfoNote(glyph: "!", text: PlainLanguage.helperNotInstalled, caution: true, palette: palette)
+        OmarchyInfoNote(
+          glyph: "!", text: PlainLanguage.helperNotInstalled, caution: true, palette: palette)
       }
 
     case .installing(let progress):
@@ -660,7 +665,8 @@ struct OnePageInstallerView: View {
       Button("Change size") { session.editPlan() }
         .omarchySecondaryButton()
         .disabled(!session.canEditPlan)
-    case .existingInstallRefused where pendingRecoveryHandoff != nil && session.recoveryAccountDeferred:
+    case .existingInstallRefused
+    where pendingRecoveryHandoff != nil && session.recoveryAccountDeferred:
       Button(PlainLanguage.cancel) {
         shutdownFailure = nil
         session.cancelRecoveryAccountSetup()
@@ -823,7 +829,8 @@ struct OnePageInstallerView: View {
                   .omarchyHelpText()
               }
               Button("Copy installation record") {
-                let record = ([headline, detail, technical ?? ""] + session.journal.feed.map(\.text))
+                let record =
+                  ([headline, detail, technical ?? ""] + session.journal.feed.map(\.text))
                   .joined(separator: "\n")
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(record, forType: .string)
@@ -1089,7 +1096,8 @@ private struct PreparingBlockPanel: View {
     else {
       return nil
     }
-    return "\(PlainLanguage.bytes(package.bytesCompleted)) / \(PlainLanguage.bytes(package.totalBytes))"
+    return
+      "\(PlainLanguage.bytes(package.bytesCompleted)) / \(PlainLanguage.bytes(package.totalBytes))"
   }
 }
 
@@ -1124,7 +1132,8 @@ private struct DiskSplitPanel: View {
                     "Size",
                     text: Binding(
                       get: {
-                        sizeInput.isEditing ? sizeInput.text : sizeInput.display(displayedOmarchyBytes)
+                        sizeInput.isEditing
+                          ? sizeInput.text : sizeInput.display(displayedOmarchyBytes)
                       },
                       set: { value in
                         beginSizeEdit()
@@ -1362,7 +1371,8 @@ private struct InstallPanel: View {
         .foregroundStyle(palette.mutedText)
 
         if progress.degraded {
-          OmarchyInfoNote(glyph: "!", text: PlainLanguage.installDegraded, caution: true, palette: palette)
+          OmarchyInfoNote(
+            glyph: "!", text: PlainLanguage.installDegraded, caution: true, palette: palette)
         }
       }
       .padding(.vertical, 4)

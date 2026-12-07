@@ -180,7 +180,8 @@ struct OmarchyBlockProgressTrack: View {
     let clamped = fraction.map { min(1, max(0, $0)) }
     let filled = clamped.map { Int(($0 * Double(blockCount)).rounded()) } ?? 0
     let isScan = scanIndex.map { index >= $0 && index < $0 + 3 } ?? false
-    let isHead = !isVerifying && !isPaused && clamped != nil && (clamped ?? 0) < 1 && index == filled - 1
+    let isHead =
+      !isVerifying && !isPaused && clamped != nil && (clamped ?? 0) < 1 && index == filled - 1
     let isLit = isVerifying || index < filled
 
     RoundedRectangle(cornerRadius: 2)
@@ -191,7 +192,8 @@ struct OmarchyBlockProgressTrack: View {
       )
       .frame(height: 10)
       .shadow(
-        color: isHead || isScan ? (isVerifying ? palette.caution : palette.accent).opacity(0.65) : .clear,
+        color: isHead || isScan
+          ? (isVerifying ? palette.caution : palette.accent).opacity(0.65) : .clear,
         radius: isHead || isScan ? 4 : 0
       )
       .opacity(blockOpacity(isLit: isLit, isHead: isHead))
@@ -277,7 +279,8 @@ struct DiskBar: View {
             Text(PlainLanguage.bytes(macOSBytes + unallocatedBytes))
               .accessibilityLabel(
                 (unallocatedBytes > 0 ? "macOS and free space " : "macOS ")
-                  + PlainLanguage.bytes(macOSBytes + unallocatedBytes))
+                  + PlainLanguage.bytes(macOSBytes + unallocatedBytes)
+              )
               .font(OmarchyTheme.mono(10.5, .medium))
               .foregroundStyle(
                 macOSSpaceCaution == nil ? OmarchyTheme.secondaryText : OmarchyTheme.accentText

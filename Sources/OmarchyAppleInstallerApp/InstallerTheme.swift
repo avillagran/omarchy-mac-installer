@@ -248,7 +248,8 @@ enum OmarchyTheme {
   static var handle: Color { currentPalette.text }
 
   static var buttonHover: Color {
-    currentPalette.isLight ? currentPalette.accent.opacity(0.88) : Color(hex: currentPalette.fieldRampHex[4])
+    currentPalette.isLight
+      ? currentPalette.accent.opacity(0.88) : Color(hex: currentPalette.fieldRampHex[4])
   }
   static var buttonPressed: Color {
     Color(hex: currentPalette.fieldRampHex[2])

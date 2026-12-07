@@ -199,25 +199,36 @@ struct InstallerStrings: Sendable {
 
   var readySubtitle: String {
     pick(
-      en: "Omarchy installs next to macOS. Nothing is erased — you choose which system starts each time you power on.",
-      es: "Omarchy se instala junto a macOS. No se borra nada: eliges qué sistema arranca cada vez que enciendes el Mac.",
-      de: "Omarchy wird neben macOS installiert. Nichts wird gelöscht — du wählst bei jedem Start das gewünschte System.",
-      fr: "Omarchy s'installe à côté de macOS. Rien n'est effacé : vous choisissez quel système démarrer à chaque allumage.",
-      pt: "O Omarchy instala ao lado do macOS. Nada é apagado — você escolhe qual sistema iniciar ao ligar o Mac.",
-      da: "Omarchy installeres side om side med macOS. Intet slettes — du vælger system hver gang du tænder.",
+      en:
+        "Omarchy installs next to macOS. Nothing is erased — you choose which system starts each time you power on.",
+      es:
+        "Omarchy se instala junto a macOS. No se borra nada: eliges qué sistema arranca cada vez que enciendes el Mac.",
+      de:
+        "Omarchy wird neben macOS installiert. Nichts wird gelöscht — du wählst bei jedem Start das gewünschte System.",
+      fr:
+        "Omarchy s'installe à côté de macOS. Rien n'est effacé : vous choisissez quel système démarrer à chaque allumage.",
+      pt:
+        "O Omarchy instala ao lado do macOS. Nada é apagado — você escolhe qual sistema iniciar ao ligar o Mac.",
+      da:
+        "Omarchy installeres side om side med macOS. Intet slettes — du vælger system hver gang du tænder.",
       ja: "Omarchy は macOS と共存してインストールされます。データは消去されず、起動のたびにOSを選べます。",
       ko: "Omarchy는 macOS 옆에 설치됩니다. 기존 데이터는 지워지지 않으며, 전원을 켤 때마다 OS를 선택할 수 있습니다.",
       zh: "Omarchy 将与 macOS 并存安装，不会抹掉任何数据——每次开机均可自由选择系统。",
-      ru: "Omarchy устанавливается рядом с macOS. Ничего не удаляется — выбирайте систему при каждом включении.",
+      ru:
+        "Omarchy устанавливается рядом с macOS. Ничего не удаляется — выбирайте систему при каждом включении.",
       ar: "يُثبَّت Omarchy بجانب macOS دون مسح أي بيانات — اختر النظام الذي تريد تشغيله في كل مرة.")
   }
 
   var safeNoteBody: String {
     pick(
-      en: "You choose how much space Omarchy gets in step 2, and nothing changes on disk until you authorize in step 3.",
-      es: "En el paso 2 eliges cuánto espacio asignarle y nada cambia en el disco hasta autorizar en el paso 3.",
-      de: "In Schritt 2 legst du den Speicher fest — bis zur Freigabe in Schritt 3 bleibt die Festplatte unverändert.",
-      fr: "Vous choisissez l'espace alloué à l'étape 2 et rien ne change sur le disque avant l'autorisation à l'étape 3.",
+      en:
+        "You choose how much space Omarchy gets in step 2, and nothing changes on disk until you authorize in step 3.",
+      es:
+        "En el paso 2 eliges cuánto espacio asignarle y nada cambia en el disco hasta autorizar en el paso 3.",
+      de:
+        "In Schritt 2 legst du den Speicher fest — bis zur Freigabe in Schritt 3 bleibt die Festplatte unverändert.",
+      fr:
+        "Vous choisissez l'espace alloué à l'étape 2 et rien ne change sur le disque avant l'autorisation à l'étape 3.",
       pt: "Você escolhe o espaço no passo 2 e nada muda no disco até autorizar no passo 3.",
       da: "Du vælger pladsen i trin 2, og intet ændres på disken før din godkendelse i trin 3.",
       ja: "ステップ2で容量を選びます。ステップ3で認証するまでディスクは一切変更されません。",
@@ -269,17 +280,25 @@ struct InstallerStrings: Sendable {
   }
   var splitSubtitle: String {
     pick(
-      en: "Drag the divider or enter a size. macOS keeps all its files; only free space moves to Omarchy.",
-      es: "Arrastra el divisor o escribe un tamaño. macOS conserva todos sus archivos; solo el espacio libre pasa a Omarchy.",
-      de: "Ziehe den Trenner oder gib eine Größe ein. macOS behält alle Daten; nur freier Speicher geht an Omarchy.",
-      fr: "Glissez le séparateur ou saisissez une taille. macOS garde tous ses fichiers ; seul l'espace libre est alloué.",
-      pt: "Arraste o divisor ou digite um tamanho. O macOS mantém todos os arquivos; apenas espaço livre vai para o Omarchy.",
-      da: "Træk skillelinjen eller indtast en størrelse. macOS beholder alle filer; kun ledig plads går til Omarchy.",
+      en:
+        "Drag the divider or enter a size. macOS keeps all its files; only free space moves to Omarchy.",
+      es:
+        "Arrastra el divisor o escribe un tamaño. macOS conserva todos sus archivos; solo el espacio libre pasa a Omarchy.",
+      de:
+        "Ziehe den Trenner oder gib eine Größe ein. macOS behält alle Daten; nur freier Speicher geht an Omarchy.",
+      fr:
+        "Glissez le séparateur ou saisissez une taille. macOS garde tous ses fichiers ; seul l'espace libre est alloué.",
+      pt:
+        "Arraste o divisor ou digite um tamanho. O macOS mantém todos os arquivos; apenas espaço livre vai para o Omarchy.",
+      da:
+        "Træk skillelinjen eller indtast en størrelse. macOS beholder alle filer; kun ledig plads går til Omarchy.",
       ja: "スライダーをドラッグするか数値を入力します。macOS のデータは維持され、空き容量のみが割り当てられます。",
       ko: "구분선을 드래그하거나 크기를 입력하세요. macOS 파일은 유지되며 여유 공간만 할당됩니다.",
       zh: "拖动分隔滑块或输入容量。macOS 文件完整保留，仅分配可用空间给 Omarchy。",
-      ru: "Перетащите разделитель или введите размер. Файлы macOS сохранятся — выделяется только свободное место.",
-      ar: "اسحب الفاصل أو أدخل الحجم. يحتفظ macOS بجميع ملفاته وتُخصَّص المساحة الفارغة فقط لـ Omarchy.")
+      ru:
+        "Перетащите разделитель или введите размер. Файлы macOS сохранятся — выделяется только свободное место.",
+      ar:
+        "اسحب الفاصل أو أدخل الحجم. يحتفظ macOS بجميع ملفاته وتُخصَّص المساحة الفارغة فقط لـ Omarchy.")
   }
   var spaceForOmarchy: String {
     pick(

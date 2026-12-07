@@ -1,3 +1,4 @@
+import OmarchyAppleInstallerTrustCore
 import OmarchyInstallerUXCore
 import SwiftUI
 
@@ -108,7 +109,8 @@ struct AutoDownloadDock: View {
                 .foregroundStyle(palette.mutedText)
                 .frame(width: 24, height: 24)
                 .background(RoundedRectangle(cornerRadius: 6).fill(palette.card))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1))
+                .overlay(
+                  RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .help("Replay background download")
@@ -129,7 +131,9 @@ struct AutoDownloadDock: View {
         Text(percentageLabel)
           .font(OmarchyTheme.mono(10.5, .semibold))
           .monospacedDigit()
-          .foregroundStyle(isVerifying ? palette.caution : isPaused ? palette.mutedText : palette.accent)
+          .foregroundStyle(
+            isVerifying ? palette.caution : isPaused ? palette.mutedText : palette.accent
+          )
           .frame(minWidth: 34, alignment: .trailing)
       }
     }
