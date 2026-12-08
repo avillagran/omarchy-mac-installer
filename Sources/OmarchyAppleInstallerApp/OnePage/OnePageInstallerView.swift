@@ -78,13 +78,20 @@ struct OnePageInstallerView: View {
           hostSupported: session.modelSupported ?? true,
           onRetry: session.canRetryPrefetch ? { session.retryPrefetch() } : nil,
           onSimulationVerifiedChange: { verified in
-            withAnimation(.easeInOut(duration: 0.24)) {
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
               simulationDownloadVerified = verified
             }
           }
         )
         .id(simulationDownloadRun)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(
+          .asymmetric(
+            insertion: .move(edge: .bottom).combined(with: .opacity),
+            removal: .scale(scale: 0.24, anchor: .bottomLeading)
+              .combined(with: .move(edge: .bottom))
+              .combined(with: .opacity)
+          )
+        )
       }
     }
     .frame(minWidth: 780, idealWidth: 880, minHeight: 650, idealHeight: 700)
@@ -390,20 +397,41 @@ struct OnePageInstallerView: View {
           .foregroundStyle(palette.mutedText)
           .lineLimit(1)
         if isImageVerified {
-          HStack(spacing: 5) {
-            Image(systemName: "checkmark.circle.fill")
-              .font(.system(size: 10, weight: .semibold))
-              .foregroundStyle(palette.accent)
+          HStack(spacing: 6) {
+            ZStack {
+              Circle()
+                .fill(palette.accent.opacity(0.2))
+                .frame(width: 15, height: 15)
+              Image(systemName: "checkmark")
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(palette.accent)
+            }
             Text(strings.omarchyImageVerifiedLabel)
               .font(OmarchyTheme.mono(10, .semibold))
               .foregroundStyle(palette.accent)
               .lineLimit(1)
+            Spacer(minLength: 0)
           }
-          .padding(.top, 2)
+          .padding(.horizontal, 8)
+          .padding(.vertical, 6)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(
+            RoundedRectangle(cornerRadius: 7)
+              .fill(palette.card)
+              .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                  .fill(palette.accent.opacity(0.08))
+              )
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 7)
+              .strokeBorder(palette.accent.opacity(0.32), lineWidth: 1)
+          )
+          .padding(.top, 5)
           .contentShape(Rectangle())
           .onTapGesture {
             guard session.isSimulation else { return }
-            withAnimation(.easeInOut(duration: 0.22)) {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
               simulationDownloadVerified = false
               simulationDownloadRun += 1
             }
@@ -413,9 +441,14 @@ struct OnePageInstallerView: View {
               ? "SHA-256 verified · Click to replay download"
               : "SHA-256 verified"
           )
-          .transition(.opacity)
+          .transition(
+            .move(edge: .bottom)
+              .combined(with: .scale(scale: 0.92, anchor: .bottom))
+              .combined(with: .opacity)
+          )
         }
       }
+      .animation(.spring(response: 0.44, dampingFraction: 0.84), value: isImageVerified)
       .padding(.top, 10)
       .padding(.horizontal, 8)
       .overlay(alignment: .top) {
