@@ -21,6 +21,8 @@ struct OnePageInstallerView: View {
   @State private var chosenOmarchyBytes: UInt64?
   @State private var preparingShutdown = false
   @State private var shutdownFailure: String?
+  @State private var simulationDownloadVerified = false
+  @State private var simulationDownloadRun = 0
 
   let channel: ReleaseChannel?
   let onChannelAvailability: (Bool) -> Void
@@ -49,6 +51,16 @@ struct OnePageInstallerView: View {
   private var palette: OmarchyPalette { themeStore.selected }
   private var strings: InstallerStrings { localization.strings }
 
+  private var isImageVerified: Bool {
+    if session.isSimulation {
+      return simulationDownloadVerified && (session.modelSupported ?? true)
+    }
+    if case .verified = session.prefetchState {
+      return true
+    }
+    return false
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       windowTitleBar
@@ -57,14 +69,23 @@ struct OnePageInstallerView: View {
         rightStage
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      AutoDownloadDock(
-        palette: palette,
-        strings: strings,
-        prefetchState: session.prefetchState,
-        isSimulation: session.isSimulation,
-        hostSupported: session.modelSupported ?? true,
-        onRetry: session.canRetryPrefetch ? { session.retryPrefetch() } : nil
-      )
+      if !isImageVerified {
+        AutoDownloadDock(
+          palette: palette,
+          strings: strings,
+          prefetchState: session.prefetchState,
+          isSimulation: session.isSimulation,
+          hostSupported: session.modelSupported ?? true,
+          onRetry: session.canRetryPrefetch ? { session.retryPrefetch() } : nil,
+          onSimulationVerifiedChange: { verified in
+            withAnimation(.easeInOut(duration: 0.24)) {
+              simulationDownloadVerified = verified
+            }
+          }
+        )
+        .id(simulationDownloadRun)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
     }
     .frame(minWidth: 780, idealWidth: 880, minHeight: 650, idealHeight: 700)
     .ignoresSafeArea(.container, edges: .top)
@@ -368,6 +389,32 @@ struct OnePageInstallerView: View {
           .font(OmarchyTheme.mono(10))
           .foregroundStyle(palette.mutedText)
           .lineLimit(1)
+        if isImageVerified {
+          HStack(spacing: 5) {
+            Image(systemName: "checkmark.circle.fill")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(palette.accent)
+            Text(strings.omarchyImageVerifiedLabel)
+              .font(OmarchyTheme.mono(10, .semibold))
+              .foregroundStyle(palette.accent)
+              .lineLimit(1)
+          }
+          .padding(.top, 2)
+          .contentShape(Rectangle())
+          .onTapGesture {
+            guard session.isSimulation else { return }
+            withAnimation(.easeInOut(duration: 0.22)) {
+              simulationDownloadVerified = false
+              simulationDownloadRun += 1
+            }
+          }
+          .help(
+            session.isSimulation
+              ? "SHA-256 verified · Click to replay download"
+              : "SHA-256 verified"
+          )
+          .transition(.opacity)
+        }
       }
       .padding(.top, 10)
       .padding(.horizontal, 8)

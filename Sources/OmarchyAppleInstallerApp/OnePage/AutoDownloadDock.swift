@@ -15,6 +15,7 @@ struct AutoDownloadDock: View {
   let isSimulation: Bool
   let hostSupported: Bool
   var onRetry: (() -> Void)?
+  var onSimulationVerifiedChange: ((Bool) -> Void)?
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var autoDownloadEnabled = true
@@ -191,6 +192,7 @@ struct AutoDownloadDock: View {
           verifyTicks += 1
           if verifyTicks >= 8 {
             simulatedPhase = .verified
+            onSimulationVerifiedChange?(true)
           }
         }
       }
@@ -216,6 +218,7 @@ struct AutoDownloadDock: View {
     simulatedProgress = 0.08
     simulatedPhase = .downloading
     verifyTicks = 0
+    onSimulationVerifiedChange?(false)
   }
 
   // MARK: Derived display state

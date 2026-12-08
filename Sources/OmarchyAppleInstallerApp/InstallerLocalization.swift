@@ -602,4 +602,11 @@ struct InstallerStrings: Sendable {
       ru: "Загрузка остановлена до завершения.",
       ar: "توقف التنزيل قبل اكتماله.")
   }
+  var omarchyImageVerifiedLabel: String {
+    pick(
+      en: "Omarchy image", es: "Imagen Omarchy", de: "Omarchy-Image",
+      fr: "Image Omarchy", pt: "Imagem Omarchy", da: "Omarchy-image",
+      ja: "Omarchy イメージ", ko: "Omarchy 이미지", zh: "Omarchy 镜像",
+      ru: "Образ Omarchy", ar: "صورة Omarchy")
+  }
 }
