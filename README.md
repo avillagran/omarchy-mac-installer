@@ -8,19 +8,19 @@ Installing Omarchy changes the partition layout of your Mac's internal disk and 
 
 ## UI Redesign Preview & Simulation
 
-This fork introduces a modernized Omarchy-styled SwiftUI presentation (purely inside `Sources/OmarchyAppleInstallerApp/`, leaving `OmarchyAppleInstallerTrustCore`, `OmarchyAppleInstallerHelper`, `Engine/`, and `Packaging/` untouched):
+This fork introduces a calm, decluttered Omarchy-styled SwiftUI redesign (purely inside `Sources/OmarchyAppleInstallerApp/`, leaving `OmarchyAppleInstallerTrustCore`, `OmarchyAppleInstallerHelper`, `Engine/`, `Release/`, and `Packaging/` untouched). You can also click through the live interactive preview at [omarchy-m.villagranquiroz.cl](https://omarchy-m.villagranquiroz.cl/).
 
-- **Sidebar rail** (`INSTALL PLAN`) tracking the 5 steps (`Check`, `Disk Split`, `Authorize`, `Installing`, `Recovery`) with rounded-square badges, active accent rail, and pinned hardware summary.
-- **Live Omarchy theme dots** in the window header (`Tokyo Night`, `Catppuccin`, `Matte Black`, `Osaka Jade`, `Gruvbox`, and `Rosé Pine Light`).
-- **Auto-cycling TTFX wordmark** (`Canvas` + `TimelineView`) over the official `81×19` pixel grid with `omarchy.org`'s 19-row vertical luminance gradient (`decrypt`, `beams`, `laseretch`, `waves`, `matrix`, `sweep`; respects Reduce Motion).
-- **Real-time multi-language selector** (`EN`, `ES`, `DE`, `FR`, `PT`, `DA`, `JA`, `KO`, `ZH`, `RU`, and `AR` with live RTL layout).
-- **Persistent 36-block background download bar** docked at the bottom of the window with an interactive `Auto-download` toggle so users can configure disk partitioning while the signed OS payload downloads and verifies.
+- **Full-height sidebar rail** (`200 pt`) behind the macOS traffic lights tracking all 5 steps (`Check`, `Disk Split`, `Authorize`, `Installing`, `Recovery`) with numbered rounded-square badges (`1`–`5`, green `✓` on completed steps), a glowing left-edge accent bar, and a quiet version footer.
+- **Solid continuous TTFX wordmark** (`Canvas` + `TimelineView`) over the official `81×19` pixel grid with `omarchy.org`'s 5-band vertical ramp and no grid seams; stays live across every step and glides smoothly beneath the title bar from Step 2 onward (respects Reduce Motion).
+- **Live Omarchy theme dots** in the unified title bar (`Tokyo Night`, `Catppuccin`, `Matte Black`, `Osaka Jade`, `Gruvbox`, and `Rosé Pine Light`).
+- **Auto-detected macOS language + 11-language selector** (`Auto (macOS)`, `EN`, `ES`, `DE`, `FR`, `PT`, `DA`, `JA`, `KO`, `ZH`, `RU`, and `AR` with live RTL layout).
+- **Thin 36-block background download bar** docked at the bottom of the right pane (`Pause` + `Auto-download`) that collapses into a tinted `✓ Omarchy image` card in the sidebar footer once SHA-256 verification completes, plus a matching 36-block installation progress track and a fixed-proportion interactive `DiskBar`.
 
-| Check · Tokyo Night (default) | Disk Split · Interactive Bar |
+| Check · Tokyo Night (default) | Disk Split · Interactive Bar & Verified Image |
 | --- | --- |
-| ![Check screen in Tokyo Night](docs/screenshots/01-check-tokyo-night.png) | ![Disk Split screen with interactive partition bar](docs/screenshots/02-disk-split.png) |
-| **Catppuccin** | **Rosé Pine Light** |
-| ![Catppuccin dark theme](docs/screenshots/03-theme-catppuccin.png) | ![Rosé Pine Light theme](docs/screenshots/04-theme-rose-pine-light.png) |
+| ![Check screen in Tokyo Night](docs/screenshots/01-check-tokyo-night.png) | ![Disk Split screen with interactive partition bar and verified sidebar card](docs/screenshots/02-disk-split.png) |
+| **Installing · Catppuccin** | **Check · Rosé Pine Light** |
+| ![Installing screen in Catppuccin theme with 36-block progress track](docs/screenshots/03-theme-catppuccin.png) | ![Check screen in Rosé Pine Light theme](docs/screenshots/04-theme-rose-pine-light.png) |
 
 ### Run in Simulation Mode (Safe, In-Memory, No Disk Changes)
 
