@@ -143,6 +143,10 @@ struct OmarchyBlockProgressTrack: View {
   let fraction: Double?
   var blockCount: Int = 36
   let palette: OmarchyPalette
+  var blockHeight: CGFloat = 10
+  var spacing: CGFloat = 3
+  var cornerRadius: CGFloat = 2
+  var framed: Bool = false
   var isVerifying: Bool = false
   var isPaused: Bool = false
   var scanIndex: Int? = nil
@@ -161,9 +165,14 @@ struct OmarchyBlockProgressTrack: View {
         trackRow(indeterminateHead: nil)
       }
     }
-    .padding(3)
-    .background(RoundedRectangle(cornerRadius: 5).fill(palette.card))
-    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(palette.border, lineWidth: 1))
+    .padding(framed ? 3 : 0)
+    .background(
+      RoundedRectangle(cornerRadius: 5).fill(framed ? palette.card : Color.clear)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 5)
+        .strokeBorder(framed ? palette.border : Color.clear, lineWidth: framed ? 1 : 0)
+    )
     .environment(\.layoutDirection, .leftToRight)
     .onAppear {
       guard !reduceMotion else { return }
@@ -181,7 +190,7 @@ struct OmarchyBlockProgressTrack: View {
   }
 
   private func trackRow(indeterminateHead: Int?) -> some View {
-    HStack(spacing: 3) {
+    HStack(spacing: spacing) {
       ForEach(0..<blockCount, id: \.self) { index in
         blockView(at: index, indeterminateHead: indeterminateHead)
       }
@@ -203,17 +212,13 @@ struct OmarchyBlockProgressTrack: View {
       || (indeterminateHead.map { index == ($0 + 5) % blockCount } ?? false)
     let isLit = isVerifying || index < filled || isIndeterminateWindow
 
-    RoundedRectangle(cornerRadius: 2)
+    RoundedRectangle(cornerRadius: cornerRadius)
       .fill(blockFill(isLit: isLit, isHead: isHead, isScan: isScan))
-      .overlay(
-        RoundedRectangle(cornerRadius: 2)
-          .strokeBorder(blockBorder(isLit: isLit, isScan: isScan), lineWidth: 0.75)
-      )
-      .frame(height: 10)
+      .frame(height: blockHeight)
       .shadow(
         color: isHead || isScan
-          ? (isVerifying ? palette.caution : palette.accent).opacity(0.65) : .clear,
-        radius: isHead || isScan ? 4 : 0
+          ? (isVerifying ? palette.caution : palette.accent).opacity(0.55) : .clear,
+        radius: isHead || isScan ? 3.5 : 0
       )
       .opacity(blockOpacity(isLit: isLit, isHead: isHead))
   }
@@ -223,14 +228,7 @@ struct OmarchyBlockProgressTrack: View {
     if isVerifying { return palette.caution }
     if isHead { return Color(hex: palette.fieldRampHex[4]) }
     if isLit { return palette.accent }
-    return palette.deep
-  }
-
-  private func blockBorder(isLit: Bool, isScan: Bool) -> Color {
-    if isScan { return Color.white }
-    if isVerifying { return palette.caution }
-    if isLit { return palette.accent }
-    return palette.border
+    return palette.surface2
   }
 
   private func blockOpacity(isLit: Bool, isHead: Bool) -> Double {
@@ -277,6 +275,7 @@ struct DiskBar: View {
   /// dragging the partition divider.
   var macOSUsedBytes: UInt64?
   var macOSSpaceCaution: String?
+  var showSegmentLabels: Bool = false
   var onAdjustOmarchyFraction: ((Double) -> Void)?
   var onCommitOmarchyFraction: ((Double) -> Void)?
   var isFrozen = false
@@ -312,58 +311,69 @@ struct DiskBar: View {
                 .overlay(alignment: .leading) {
                   if usedWidth > 2 && freeWidth > 2 {
                     Rectangle()
-                      .fill(OmarchyTheme.separator.opacity(0.65))
+                      .fill(OmarchyTheme.separator.opacity(0.55))
                       .frame(width: 1)
                   }
                 }
                 .frame(width: freeWidth)
               }
             }
-            Text(PlainLanguage.bytes(macCapacityBytes))
-              .accessibilityLabel(
-                (unallocatedBytes > 0 ? "macOS and free space " : "macOS ")
-                  + PlainLanguage.bytes(macCapacityBytes)
-              )
-              .font(OmarchyTheme.mono(10.5, .medium))
-              .foregroundStyle(
-                macOSSpaceCaution == nil ? OmarchyTheme.text : OmarchyTheme.accentText
-              )
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(
-                Capsule()
-                  .fill(
-                    (macOSSpaceCaution == nil ? OmarchyTheme.deep : OmarchyTheme.caution)
-                      .opacity(0.78))
-              )
-              .lineLimit(1)
+            if showSegmentLabels {
+              Text(PlainLanguage.bytes(macCapacityBytes))
+                .accessibilityLabel(
+                  (unallocatedBytes > 0 ? "macOS and free space " : "macOS ")
+                    + PlainLanguage.bytes(macCapacityBytes)
+                )
+                .font(OmarchyTheme.mono(10.5, .medium))
+                .foregroundStyle(
+                  macOSSpaceCaution == nil ? OmarchyTheme.text : OmarchyTheme.accentText
+                )
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                  Capsule()
+                    .fill(
+                      (macOSSpaceCaution == nil ? OmarchyTheme.deep : OmarchyTheme.caution)
+                        .opacity(0.78))
+                )
+                .lineLimit(1)
+            }
           }
           .frame(width: macWidth)
 
           ZStack {
             OmarchyTheme.accent
-            Text("Omarchy · \(PlainLanguage.bytes(omarchyBytes))")
-              .accessibilityLabel("Omarchy " + PlainLanguage.bytes(omarchyBytes))
-              .font(OmarchyTheme.mono(10.5, .bold))
-              .foregroundStyle(OmarchyTheme.accentText)
-              .lineLimit(1)
-              .padding(.horizontal, 6)
+            if showSegmentLabels {
+              Text("Omarchy · \(PlainLanguage.bytes(omarchyBytes))")
+                .accessibilityLabel("Omarchy " + PlainLanguage.bytes(omarchyBytes))
+                .font(OmarchyTheme.mono(10.5, .bold))
+                .foregroundStyle(OmarchyTheme.accentText)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+            }
           }
           .frame(width: max(0, omarchyWidth))
         }
+        .frame(height: 28)
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .overlay(
+          RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(OmarchyTheme.borderSubtle, lineWidth: 1)
+        )
 
         if onAdjustOmarchyFraction != nil {
           RoundedRectangle(cornerRadius: 3)
             .fill(OmarchyTheme.handle)
-            .frame(width: 6, height: 24)
+            .frame(width: 6, height: 34)
             .overlay(
               RoundedRectangle(cornerRadius: 3)
                 .strokeBorder(OmarchyTheme.window, lineWidth: 1.5)
             )
-            .shadow(color: .black.opacity(0.45), radius: 2)
+            .shadow(color: .black.opacity(0.4), radius: 2)
             .offset(x: min(max(4, width - omarchyWidth - 3), width - 10))
         }
       }
+      .frame(height: 36)
       .contentShape(Rectangle())
       .pointerStyle(onAdjustOmarchyFraction != nil && !isFrozen ? .columnResize : .default)
       .gesture(
@@ -381,12 +391,7 @@ struct DiskBar: View {
         including: onAdjustOmarchyFraction == nil ? .none : .all
       )
     }
-    .frame(height: 32)
-    .clipShape(RoundedRectangle(cornerRadius: 7))
-    .overlay(
-      RoundedRectangle(cornerRadius: 7)
-        .strokeBorder(OmarchyTheme.separator, lineWidth: 1)
-    )
+    .frame(height: 36)
     .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Disk space")

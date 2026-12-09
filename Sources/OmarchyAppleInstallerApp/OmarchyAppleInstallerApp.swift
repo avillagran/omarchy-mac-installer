@@ -157,7 +157,7 @@ struct OmarchyAppleInstallerApp: App {
         .preferredColorScheme(themeStore.selected.colorScheme)
       }
       .preferredColorScheme(themeStore.selected.colorScheme)
-      .frame(minWidth: 780, minHeight: 650)
+      .frame(minWidth: 780, minHeight: 560)
       .background(
         InstallerWindowPlacer(
           growth: OnePageInstallerView.maximumContentHeight
@@ -165,9 +165,9 @@ struct OmarchyAppleInstallerApp: App {
       )
       .omarchyTypography()
       .tint(themeStore.selected.accent)
-      .containerBackground(themeStore.selected.deep, for: .window)
+      .containerBackground(themeStore.selected.window, for: .window)
     }
-    .defaultSize(width: 880, height: 700)
+    .defaultSize(width: 920, height: 600)
     .restorationBehavior(.disabled)
     .windowResizability(.contentSize)
     .windowStyle(.hiddenTitleBar)
