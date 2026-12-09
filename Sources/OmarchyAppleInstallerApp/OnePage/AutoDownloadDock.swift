@@ -47,9 +47,8 @@ struct AutoDownloadDock: View {
       }
 
       if isVerifying && !reduceMotion {
-        TimelineView(.periodic(from: .now, by: 0.22)) { context in
-          let scan =
-            (Int(context.date.timeIntervalSinceReferenceDate / 0.22) * 5) % max(1, blockCount)
+        TimelineView(.periodic(from: .now, by: 0.06)) { context in
+          let scan = Int(context.date.timeIntervalSinceReferenceDate / 0.06) % max(1, blockCount)
           OmarchyBlockProgressTrack(
             fraction: resolvedFraction,
             blockCount: blockCount,

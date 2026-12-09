@@ -151,7 +151,6 @@ struct OmarchyBlockProgressTrack: View {
   var isPaused: Bool = false
   var scanIndex: Int? = nil
 
-  @State private var headPulse = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -174,12 +173,6 @@ struct OmarchyBlockProgressTrack: View {
         .strokeBorder(framed ? palette.border : Color.clear, lineWidth: framed ? 1 : 0)
     )
     .environment(\.layoutDirection, .leftToRight)
-    .onAppear {
-      guard !reduceMotion else { return }
-      withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
-        headPulse = true
-      }
-    }
     .accessibilityRepresentation {
       if let fraction {
         ProgressView("Progress", value: min(1, max(0, fraction)))
@@ -201,40 +194,111 @@ struct OmarchyBlockProgressTrack: View {
   private func blockView(at index: Int, indeterminateHead: Int?) -> some View {
     let clamped = fraction.map { min(1, max(0, $0)) }
     let filled = clamped.map { Int(($0 * Double(blockCount)).rounded()) } ?? 0
-    let isScan = scanIndex.map { index >= $0 && index < $0 + 3 } ?? false
     let isIndeterminateWindow: Bool = {
       guard let head = indeterminateHead else { return false }
       let distance = (index - head + blockCount) % blockCount
       return distance < 6
     }()
-    let isHead =
-      (!isVerifying && !isPaused && clamped != nil && (clamped ?? 0) < 1 && index == filled - 1)
-      || (indeterminateHead.map { index == ($0 + 5) % blockCount } ?? false)
     let isLit = isVerifying || index < filled || isIndeterminateWindow
 
+    let activeHead: Int? = {
+      if isVerifying {
+        return scanIndex
+      }
+      if !isPaused, let clamped, clamped < 1, filled > 0 {
+        return filled - 1
+      }
+      if let head = indeterminateHead {
+        return (head + 5) % blockCount
+      }
+      return nil
+    }()
+
+    let trailDistance: Int? = {
+      guard isLit, let head = activeHead else { return nil }
+      if indeterminateHead != nil {
+        let wrapped = (head - index + blockCount) % blockCount
+        return (0...3).contains(wrapped) ? wrapped : nil
+      }
+      let linear = head - index
+      return (0...3).contains(linear) ? linear : nil
+    }()
+
+    let isLight = palette.colorScheme == .light
+    let isCompact = blockHeight <= 8
+    let headColor = Color(hex: palette.fieldRampHex[5])
+    let trail1Color = Color(hex: palette.fieldRampHex[4])
+    let glowAccent = palette.accent
+
+    let fillColor: Color = {
+      guard isLit else { return palette.surface2 }
+      switch trailDistance {
+      case 0: return headColor
+      case 1: return trail1Color
+      default: return palette.accent
+      }
+    }()
+
+    let opacity: Double = {
+      if isPaused && isLit { return 0.5 }
+      if isVerifying {
+        switch trailDistance {
+        case 0: return 1.0
+        case 1: return 0.88
+        case 2: return 0.74
+        case 3: return 0.58
+        default: return 0.42
+        }
+      }
+      return 1
+    }()
+
+    let primaryShadowColor: Color = {
+      switch trailDistance {
+      case 0: return headColor.opacity(isLight ? 0.45 : 0.88)
+      case 1: return trail1Color.opacity(isLight ? 0.3 : 0.65)
+      default: return .clear
+      }
+    }()
+    let primaryShadowRadius: CGFloat = {
+      switch trailDistance {
+      case 0: return isCompact ? 3.5 : 4.5
+      case 1: return isCompact ? 2.2 : 3.0
+      default: return 0
+      }
+    }()
+
+    let bloomColor: Color = {
+      switch trailDistance {
+      case 0: return glowAccent.opacity(isLight ? 0.42 : 0.88)
+      case 1: return glowAccent.opacity(isLight ? 0.30 : 0.62)
+      case 2: return glowAccent.opacity(isLight ? 0.18 : 0.38)
+      case 3: return glowAccent.opacity(isLight ? 0.09 : 0.18)
+      default: return .clear
+      }
+    }()
+    let bloomRadius: CGFloat = {
+      switch trailDistance {
+      case 0: return isCompact ? 9.5 : 12.5
+      case 1: return isCompact ? 6.5 : 8.5
+      case 2: return isCompact ? 4.2 : 5.5
+      case 3: return isCompact ? 2.2 : 3.0
+      default: return 0
+      }
+    }()
+
+    let blockZIndex: Double = {
+      guard let distance = trailDistance else { return 0 }
+      return Double(4 - distance)
+    }()
+
     RoundedRectangle(cornerRadius: cornerRadius)
-      .fill(blockFill(isLit: isLit, isHead: isHead, isScan: isScan))
+      .fill(fillColor)
       .frame(height: blockHeight)
-      .shadow(
-        color: isHead || isScan
-          ? (isVerifying ? palette.caution : palette.accent).opacity(0.55) : .clear,
-        radius: isHead || isScan ? 3.5 : 0
-      )
-      .opacity(blockOpacity(isLit: isLit, isHead: isHead))
-  }
-
-  private func blockFill(isLit: Bool, isHead: Bool, isScan: Bool) -> Color {
-    if isScan { return Color.white }
-    if isVerifying { return palette.caution }
-    if isHead { return Color(hex: palette.fieldRampHex[4]) }
-    if isLit { return palette.accent }
-    return palette.surface2
-  }
-
-  private func blockOpacity(isLit: Bool, isHead: Bool) -> Double {
-    if isPaused && isLit { return 0.38 }
-    if isHead && headPulse && !reduceMotion { return 0.52 }
-    return 1
+      .shadow(color: primaryShadowColor, radius: primaryShadowRadius)
+      .shadow(color: bloomColor, radius: bloomRadius)
+      .opacity(opacity)
+      .zIndex(blockZIndex)
   }
 }
 
